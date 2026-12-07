@@ -213,6 +213,7 @@ public final class KZTiertestPlugin extends JavaPlugin {
     public boolean reloadSettings() {
         reloadConfig();
         try {
+            enforceOfficialPrefix();
             TierService refreshedTiers = new TierService(getConfig().getConfigurationSection("tiers"));
             validatePointConfiguration();
             tiers = refreshedTiers;
@@ -231,10 +232,7 @@ public final class KZTiertestPlugin extends JavaPlugin {
         try (InputStream input = getResource("config.yml");
              InputStreamReader reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
             FileConfiguration defaults = YamlConfiguration.loadConfiguration(reader);
-            if ("<gradient:#20e3b2:#29ffc6>[KZTiertest]</gradient> "
-                    .equals(getConfig().getString("prefix"))) {
-                getConfig().set("prefix", defaults.getString("prefix"));
-            }
+            enforceOfficialPrefix();
             if ("#29ffc6".equalsIgnoreCase(getConfig().getString("animations.promotion.color", ""))) {
                 getConfig().set("animations.promotion.color", defaults.getString("animations.promotion.color"));
             }
@@ -246,6 +244,13 @@ public final class KZTiertestPlugin extends JavaPlugin {
             saveConfig();
         } catch (IOException exception) {
             getLogger().severe("Could not load built-in configuration defaults: " + exception.getMessage());
+        }
+    }
+
+    private void enforceOfficialPrefix() {
+        if (!MessageService.OFFICIAL_PREFIX.equals(getConfig().getString("prefix"))) {
+            getConfig().set("prefix", MessageService.OFFICIAL_PREFIX);
+            saveConfig();
         }
     }
 
@@ -315,6 +320,19 @@ public final class KZTiertestPlugin extends JavaPlugin {
                 throw new IllegalArgumentException("Win points cannot be negative for " + mode.displayName());
             }
         }
+        MessageService configuredMessages = new MessageService(getConfig());
+        for (Tier tier : Tier.values()) {
+            configuredMessages.tierColor(tier);
+        }
+        for (String section : java.util.List.of("promotion", "demotion", "manual")) {
+            String path = "animations." + section;
+            double volume = getConfig().getDouble(path + ".volume", 1.0);
+            double pitch = getConfig().getDouble(path + ".pitch", 1.0);
+            if (!Double.isFinite(volume) || volume < 0 || volume > 2
+                    || !Double.isFinite(pitch) || pitch < 0 || pitch > 2) {
+                throw new IllegalArgumentException(path + " volume and pitch must be between 0 and 2");
+            }
+        }
     }
 
     private void showTierChange(Player player, Gamemode gamemode, TestCompletion completion, boolean manual) {
@@ -359,32 +377,45 @@ public final class KZTiertestPlugin extends JavaPlugin {
         }
         NamespacedKey soundKey = NamespacedKey.fromString(soundName);
         Sound sound = soundKey == null ? null : Registry.SOUNDS.get(soundKey);
+        float volume = (float) getConfig().getDouble(section + ".volume", 1.0);
+        float pitch = (float) getConfig().getDouble(section + ".pitch",
+                manual ? 1.0 : promotion ? 1.2 : 0.8);
         if (sound == null) {
             getLogger().warning("Invalid animation sound in " + section + ": " + soundName);
         } else {
-            player.playSound(location, sound, 1.0f, manual ? 1.0f : promotion ? 1.2f : 0.8f);
+            player.playSound(location, sound, volume, pitch);
         }
         String accent = manual ? "#B56BFF" : promotion ? "#00FFB5" : "#FF334F";
         String heading = manual ? "TIER UPDATED" : promotion ? "PROMOTED!" : "DEMOTED";
         String titleGradient = manual ? "<gradient:#B56BFF:#FF4D6D>" : promotion
                 ? "<gradient:#00FFB5:#00BFFF>" : "<gradient:#FF334F:#FFB300>";
+        String previousTier = messages.tier(completion.previousTier());
+        String newTier = messages.tier(completion.newTier());
+        Title.Times times = Title.Times.times(Duration.ofMillis(350), Duration.ofMillis(900),
+                Duration.ofMillis(450));
         player.showTitle(Title.title(messages.component(titleGradient + "<bold>" + heading + "</bold></gradient>"),
-                messages.component("<#FFFFFF>" + completion.previousTier() + " <#505050>→</#505050> "
-                        + completion.newTier() + "</#FFFFFF>"),
-                Title.Times.times(Duration.ofMillis(250), Duration.ofSeconds(3), Duration.ofMillis(500))));
-        player.sendMessage(messages.component(getConfig().getString("prefix", "")
-                + "<#B56BFF>" + gamemode.displayName() + "</#B56BFF> | <#00BFFF>Points: "
+                messages.component(previousTier + " <#FFFFFF>→</#FFFFFF> " + newTier), times));
+        messages.sendPrefixed(player, "<#B56BFF>" + gamemode.displayName() + "</#B56BFF> | <#00BFFF>Points: "
                 + completion.points() + "</#00BFFF> | <" + accent + ">"
                 + (manual ? "No points changed" : signed(completion.pointsDelta()) + " points")
-                + "</" + accent + ">"));
+                + "</" + accent + ">");
         new BukkitRunnable() {
             private int step;
 
             @Override
             public void run() {
-                if (!player.isOnline() || step++ >= 6) {
+                if (!player.isOnline() || step >= 10) {
                     cancel();
                     return;
+                }
+                if (step == 2) {
+                    String updatedHeading = manual ? "TIER SET" : "NEW TIER";
+                    player.showTitle(Title.title(messages.component(titleGradient + "<bold>" + updatedHeading
+                                    + "</bold></gradient>"),
+                            messages.component(newTier + " <#FFFFFF>|</#FFFFFF> <#B56BFF>"
+                                    + gamemode.displayName() + "</#B56BFF> <#FFFFFF>|</#FFFFFF> <#00BFFF>"
+                                    + (manual ? "Points unchanged" : signed(completion.pointsDelta()) + " points")
+                                    + "</#00BFFF>"), times));
                 }
                 Location current = player.getLocation().add(0, 1, 0);
                 if (animationParticle == Particle.DUST) {
@@ -393,6 +424,7 @@ public final class KZTiertestPlugin extends JavaPlugin {
                 } else {
                     player.getWorld().spawnParticle(animationParticle, current, 18, 0.45, 0.55, 0.45);
                 }
+                step++;
             }
         }.runTaskTimer(this, 0L, 5L);
     }

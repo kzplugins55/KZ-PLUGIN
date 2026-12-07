@@ -59,8 +59,8 @@ public final class KzGui implements Listener {
         if (holder.mode == null) {
             if (slot == 4) {
                 player.performCommand("kzt profile");
-            } else if (slot >= 20 && slot <= 27) {
-                Gamemode mode = Gamemode.values()[slot - 20];
+            } else if (slot >= 19 && slot <= 26) {
+                Gamemode mode = Gamemode.values()[slot - 19];
                 if (enabled(mode)) {
                     openMode(player, mode);
                 } else {
@@ -102,15 +102,19 @@ public final class KzGui implements Listener {
     private void openHome(Player player, PlayerProfile profile) {
         MenuHolder holder = new MenuHolder(null);
         Inventory inventory = Bukkit.createInventory(holder, 54,
-                plugin.messages().component("<gradient:#FF1744:#FF4D6D><bold>KZ TIERTEST</bold></gradient>"));
+                plugin.messages().component(plugin.messages().prefix() + "<bold>Profile</bold>"));
         holder.inventory = inventory;
         if (profile != null) {
+            int wins = profile.gamemodes().values().stream().mapToInt(PlayerStats::wins).sum();
+            int losses = profile.gamemodes().values().stream().mapToInt(PlayerStats::losses).sum();
+            int tests = profile.gamemodes().values().stream().mapToInt(PlayerStats::tests).sum();
             inventory.setItem(4, playerHead(player, "<#FF4D6D><bold>" + profile.username() + "</bold>",
-                    List.of("<#00BFFF>Current tier: <#B56BFF>" + profile.highestCurrentTier(),
-                            "<#00BFFF>Highest tier: <#B56BFF>" + profile.gamemodes().values().stream()
-                                    .map(PlayerStats::highestTier).max(Enum::compareTo).orElse(Tier.UNRANKED),
+                    List.of("<#00BFFF>Current tier: " + plugin.messages().tier(profile.highestCurrentTier()),
+                            "<#00BFFF>Highest tier: " + plugin.messages().tier(profile.gamemodes().values().stream()
+                                    .map(PlayerStats::highestTier).max(Enum::compareTo).orElse(Tier.UNRANKED)),
                             "<#00BFFF>Total points: <#B56BFF>" + profile.totalPoints(),
-                            "<#00BFFF>Overall rank: <#B56BFF>#" + profile.rank())));
+                            "<#00BFFF>Overall rank: <#B56BFF>#" + profile.rank(),
+                            "<#00BFFF>Wins / losses / tests: <#B56BFF>" + wins + " / " + losses + " / " + tests)));
         } else {
             inventory.setItem(4, playerHead(player, "<#FF4D6D><bold>Player Profile</bold>",
                     List.of("<#FFB300>Your saved profile will appear after your first test.")));
@@ -119,9 +123,9 @@ public final class KzGui implements Listener {
             PlayerStats stats = profile == null ? new PlayerStats(0, Tier.UNRANKED, Tier.UNRANKED, 0, 0, 0)
                     : profile.gamemodes().get(mode);
             boolean enabled = enabled(mode);
-            inventory.setItem(20 + mode.ordinal(), item(enabled ? material(mode) : Material.GRAY_DYE,
+            inventory.setItem(19 + mode.ordinal(), item(enabled ? material(mode) : Material.GRAY_DYE,
                     "<#B56BFF><bold>" + mode.displayName() + "</bold>",
-                    List.of("<#00BFFF>Tier: <#FF4D6D>" + stats.tier(),
+                    List.of("<#00BFFF>Tier: " + plugin.messages().tier(stats.tier()),
                             "<#00BFFF>Points: <#FF4D6D>" + stats.points(),
                             "<#00BFFF>Tests: <#FF4D6D>" + stats.tests(),
                             enabled ? "<#FFB300>Click for mode details" : "<#FF334F>Mode disabled")));
@@ -138,7 +142,8 @@ public final class KzGui implements Listener {
     private void openMode(Player player, Gamemode mode) {
         MenuHolder holder = new MenuHolder(mode);
         Inventory inventory = Bukkit.createInventory(holder, 27,
-                plugin.messages().component("<#B56BFF><bold>" + mode.displayName() + " Tier</bold>"));
+                plugin.messages().component(plugin.messages().prefix()
+                        + "<bold>" + mode.displayName() + "</bold>"));
         holder.inventory = inventory;
         inventory.setItem(13, item(material(mode), "<#B56BFF><bold>" + mode.displayName() + "</bold>",
                 List.of("<#00BFFF>Tier and points are tracked independently.",

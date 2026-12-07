@@ -79,13 +79,13 @@ public final class KzPlaceholderExpansion extends PlaceholderExpansion {
             }
             PlayerStats stats = profile.gamemodes().get(mode);
             return switch (key) {
-                case "tier" -> stats.tier().name();
+                case "tier" -> plugin.messages().legacyTier(stats.tier());
                 case "points" -> Integer.toString(stats.points());
                 case "gamemode" -> mode.displayName();
                 case "highest_tier" -> !modeSpecified
-                        ? profile.gamemodes().values().stream()
-                                .map(PlayerStats::highestTier).max(Enum::compareTo).orElse(Tier.UNRANKED).name()
-                        : stats.highestTier().name();
+                        ? plugin.messages().legacyTier(profile.gamemodes().values().stream()
+                                .map(PlayerStats::highestTier).max(Enum::compareTo).orElse(Tier.UNRANKED))
+                        : plugin.messages().legacyTier(stats.highestTier());
                 case "rank" -> Integer.toString(profile.rank());
                 case "wins" -> Integer.toString(count(profile, mode, modeSpecified, PlayerStats::wins));
                 case "losses" -> Integer.toString(count(profile, mode, modeSpecified, PlayerStats::losses));

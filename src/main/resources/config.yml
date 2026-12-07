@@ -1,4 +1,4 @@
-prefix: '<gradient:#FF1744:#FF4D6D><bold>KZ</bold><bold>TIER</bold></gradient> <#FFFFFF><bold>TEST</bold></#FFFFFF> <#505050>»</#505050> '
+prefix: '&#F1214E&lᴋᴢᴛɪᴇʀᴛᴇѕᴛ '
 
 tiers:
   LT5: 100
@@ -11,6 +11,18 @@ tiers:
   HT3: 2319
   HT2: 2991
   HT1: 3592
+
+tier-colors:
+  LT5: '#00FFB5'
+  LT4: '#00E5A8'
+  LT3: '#00C9FF'
+  LT2: '#009DFF'
+  LT1: '#0077FF'
+  HT5: '#B56BFF'
+  HT4: '#A855F7'
+  HT3: '#FF55CC'
+  HT2: '#FF3388'
+  HT1: '#FFD700'
 
 points:
   win: 25
@@ -55,14 +67,20 @@ animations:
     particle: DUST
     sound: minecraft:entity.player.levelup
     color: '#00FFB5'
+    volume: 1.0
+    pitch: 1.2
   demotion:
     particle: DUST
     sound: minecraft:entity.villager.no
     color: '#FF334F'
+    volume: 1.0
+    pitch: 0.8
   manual:
     particle: DUST
     sound: minecraft:block.amethyst_block.chime
     color: '#B56BFF'
+    volume: 1.0
+    pitch: 1.0
 
 messages:
   testing-started: '<#00FFB5>Tier testing is open for <#B56BFF><time></#B56BFF>.</#00FFB5>'

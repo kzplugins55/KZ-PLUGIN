@@ -87,7 +87,7 @@ public final class DiscordBot extends ListenerAdapter implements AutoCloseable {
         boolean promotion = completion.newTier().ordinal() > completion.previousTier().ordinal();
         EmbedBuilder embed = new EmbedBuilder()
                 .setTitle(promotion ? "Player promoted" : "Player demoted")
-                .setColor(promotion ? new Color(46, 204, 113) : new Color(231, 76, 60))
+                .setColor(Color.decode(plugin.messages().tierColor(completion.newTier())))
                 .setThumbnail("https://mc-heads.net/avatar/" + uuid + "/128")
                 .addField("Player", username, true)
                 .addField("Previous tier", completion.previousTier().name(), true)
@@ -217,7 +217,7 @@ public final class DiscordBot extends ListenerAdapter implements AutoCloseable {
                             + "Tier: **" + entry.tier().name() + "**\n"
                             + "Points: **" + entry.points() + "**")
                     .setThumbnail("https://mc-heads.net/avatar/" + entry.playerId() + "/128")
-                    .setColor(new Color(32, 227, 178))
+                    .setColor(Color.decode(plugin.messages().tierColor(entry.tier())))
                     .build());
         }
         return List.copyOf(embeds);

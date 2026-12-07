@@ -95,21 +95,22 @@ public final class KzCommand implements CommandExecutor, TabCompleter {
 
     private void help(CommandSender sender) {
         String header = "<gradient:#FF1744:#FF4D6D><bold>KZTIERTEST COMMANDS</bold></gradient>";
+        String root = "/KzTiertest";
         String body = "\n<#00BFFF><bold>PLAYER</bold></#00BFFF>\n"
-                + " <#B56BFF>/kzt profile [player]</#B56BFF> <#FFFFFF>View a player profile.</#FFFFFF>\n"
-                + " <#B56BFF>/kzt leaderboard [gamemode]</#B56BFF> <#FFFFFF>View top 10.</#FFFFFF>\n"
-                + " <#B56BFF>/kzt gui</#B56BFF> <#FFFFFF>Open the premium menu.</#FFFFFF>\n"
-                + " <#B56BFF>/kzt request <gamemode></#B56BFF> <#FFFFFF>Request a test.</#FFFFFF>\n"
+                + " <#B56BFF>" + root + " profile [player]</#B56BFF> <#FFFFFF>View a player profile.</#FFFFFF>\n"
+                + " <#B56BFF>" + root + " leaderboard [gamemode]</#B56BFF> <#FFFFFF>View top 10.</#FFFFFF>\n"
+                + " <#B56BFF>" + root + " gui</#B56BFF> <#FFFFFF>Open the premium menu.</#FFFFFF>\n"
+                + " <#B56BFF>" + root + " request <gamemode></#B56BFF> <#FFFFFF>Request a test.</#FFFFFF>\n"
                 + " <#FFB300><bold>ADMIN</bold></#FFB300>\n"
-                + " <#B56BFF>/kzt set <player> <tier> [gamemode]</#B56BFF> <#FFFFFF>Set tier; points stay unchanged.</#FFFFFF>\n"
-                + " <#B56BFF>/kzt points <player></#B56BFF> <#FFFFFF>View points by mode.</#FFFFFF>\n"
-                + " <#B56BFF>/kzt reload</#B56BFF> <#FFFFFF>Reload config.yml.</#FFFFFF>\n"
+                + " <#B56BFF>" + root + " set <player> <tier> [gamemode]</#B56BFF> <#FFFFFF>Set tier; points stay unchanged.</#FFFFFF>\n"
+                + " <#B56BFF>" + root + " points <player></#B56BFF> <#FFFFFF>View points by mode.</#FFFFFF>\n"
+                + " <#B56BFF>" + root + " reload</#B56BFF> <#FFFFFF>Reload config.yml.</#FFFFFF>\n"
                 + " <#FF334F><bold>TESTING</bold></#FF334F>\n"
-                + " <#B56BFF>/kzt test <player> [gamemode]</#B56BFF> <#FFFFFF>Queue a player's test.</#FFFFFF>\n"
-                + " <#B56BFF>/kzt start [duration]</#B56BFF> <#FFFFFF>Open testing.</#FFFFFF>\n"
-                + " <#B56BFF>/kzt stop</#B56BFF> <#FFFFFF>Stop testing safely.</#FFFFFF>\n"
-                + " <#B56BFF>/kzt approve|result|queue|status</#B56BFF> <#FFFFFF>Manage test requests.</#FFFFFF>";
-        sender.sendMessage(plugin.messages().component(plugin.config().getString("prefix", "") + header + body));
+                + " <#B56BFF>" + root + " test <player> [gamemode]</#B56BFF> <#FFFFFF>Queue a player's test.</#FFFFFF>\n"
+                + " <#B56BFF>" + root + " start [duration]</#B56BFF> <#FFFFFF>Open testing.</#FFFFFF>\n"
+                + " <#B56BFF>" + root + " stop</#B56BFF> <#FFFFFF>Stop testing safely.</#FFFFFF>\n"
+                + " <#B56BFF>" + root + " approve|result|queue|status</#B56BFF> <#FFFFFF>Manage test requests.</#FFFFFF>";
+        plugin.messages().sendPrefixed(sender, header + body);
     }
 
     private void reload(CommandSender sender) {
@@ -239,7 +240,7 @@ public final class KzCommand implements CommandExecutor, TabCompleter {
                     PlayerStats stats = profile.gamemodes().get(mode);
                     plugin.messages().sendPrefixed(sender, "<#B56BFF>" + mode.displayName()
                             + "</#B56BFF>: <#00BFFF>" + stats.points()
-                            + "</#00BFFF> | tier <#00FFB5>" + stats.tier() + "</#00FFB5>");
+                            + "</#00BFFF> | tier " + plugin.messages().tier(stats.tier()));
                 }
                 plugin.messages().sendPrefixed(sender, "<#00BFFF>Total: <#B56BFF>"
                         + profile.totalPoints() + "</#B56BFF> | Rank: <#FFB300>#"
@@ -402,22 +403,23 @@ public final class KzCommand implements CommandExecutor, TabCompleter {
         for (int index = 0; index < entries.size(); index++) {
             LeaderboardEntry entry = entries.get(index);
             plugin.messages().sendPrefixed(sender, "<#FFB300>#" + (index + 1) + "</#FFB300> "
-                    + "<#B56BFF>" + entry.username() + "</#B56BFF> - <#00FFB5>" + entry.tier().name()
-                    + "</#00FFB5> - <#00BFFF>" + entry.points() + " points</#00BFFF>");
+                    + "<#B56BFF>" + entry.username() + "</#B56BFF> - " + plugin.messages().tier(entry.tier())
+                    + " - <#00BFFF>" + entry.points() + " points</#00BFFF>");
         }
     }
 
     private void showProfile(CommandSender sender, PlayerProfile profile) {
         plugin.messages().sendPrefixed(sender, "<#FF4D6D><bold>Profile: " + profile.username() + "</bold></#FF4D6D>");
-        plugin.messages().sendPrefixed(sender, "<#00BFFF>Overall tier: <#B56BFF>" + profile.highestCurrentTier()
-                + " | Highest tier: " + profile.gamemodes().values().stream()
-                .map(PlayerStats::highestTier).max(Enum::compareTo).orElse(Tier.UNRANKED)
+        plugin.messages().sendPrefixed(sender, "<#00BFFF>Overall tier: "
+                + plugin.messages().tier(profile.highestCurrentTier())
+                + " | Highest tier: " + plugin.messages().tier(profile.gamemodes().values().stream()
+                .map(PlayerStats::highestTier).max(Enum::compareTo).orElse(Tier.UNRANKED))
                 + " | Total points: " + profile.totalPoints() + " | Rank: #" + profile.rank());
         for (Gamemode mode : Gamemode.values()) {
             PlayerStats stats = profile.gamemodes().get(mode);
             plugin.messages().sendPrefixed(sender, "<#B56BFF>" + mode.displayName()
-                    + "</#B56BFF>: <#00FFB5>" + stats.tier() + "</#00FFB5> (<#00BFFF>" + stats.points()
-                    + " points</#00BFFF>; best <#FFB300>" + stats.highestTier() + "</#FFB300>)");
+                    + "</#B56BFF>: " + plugin.messages().tier(stats.tier()) + " (<#00BFFF>" + stats.points()
+                    + " points</#00BFFF>; best " + plugin.messages().tier(stats.highestTier()) + ")");
         }
         plugin.messages().sendPrefixed(sender, "<#FF4D6D>Recent tier changes:</#FF4D6D>");
         if (profile.tierHistory().isEmpty()) {
@@ -426,7 +428,8 @@ public final class KzCommand implements CommandExecutor, TabCompleter {
             DateTimeFormatter timestamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
                     .withZone(ZoneId.systemDefault());
             profile.tierHistory().forEach(entry -> plugin.messages().sendPrefixed(sender, "<#B56BFF>"
-                    + entry.gamemode() + ": " + entry.previousTier() + " → " + entry.newTier()
+                    + entry.gamemode() + ": " + plugin.messages().tier(entry.previousTier()) + " → "
+                    + plugin.messages().tier(entry.newTier())
                     + " (" + entry.points() + " points) at " + timestamp.format(entry.time()) + "</#B56BFF>"));
         }
         plugin.messages().sendPrefixed(sender, "<#FF4D6D>Recent tests:</#FF4D6D>");
