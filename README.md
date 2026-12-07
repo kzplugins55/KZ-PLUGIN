@@ -179,7 +179,7 @@ In-game tester assignment is controlled by the `testing.tester-permission` setti
 
 `/kzt` is also available as `/kztiertest` and `/kztierstest`. Duration accepts combinations such as `2h`, `30m`, or `1d2h`. Stopping or expiring a session cancels active tests as stopped and awards no points.
 
-Tier changes display a two-stage title animation, colored particles, and a sound played to the affected player. The official `&#F1214E&lᴋᴢᴛɪᴇʀᴛᴇѕᴛ` prefix is enforced on startup and configuration reload. Tier HEX colors and animation sound volume/pitch can be adjusted in `config.yml`; tier colors are also used in GUI items, chat output, PlaceholderAPI tier values, and Discord embed accents.
+Tier changes display a two-stage title animation with fade timings, colored particles, and a configurable sound played directly to the online affected player. Profile chat groups gamemode tiers into two compact lines and limits recent history to three entries per category. The official `&#F1214E&lᴋᴢᴛɪᴇʀᴛᴇѕᴛ` prefix is enforced on startup and configuration reload. Tier HEX colors and animation sound volume/pitch can be adjusted in `config.yml`; tier colors are also used in GUI items, chat output, PlaceholderAPI tier values, and Discord embed accents. Verify title and sound playback on a live Paper 1.21.11 server before release.
 
 ### PlaceholderAPI
 

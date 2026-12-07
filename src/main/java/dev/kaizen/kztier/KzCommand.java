@@ -8,11 +8,10 @@ import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 
 import java.time.Duration;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.StringJoiner;
 
 public final class KzCommand implements CommandExecutor, TabCompleter {
     private final KZTiertestPlugin plugin;
@@ -410,39 +409,37 @@ public final class KzCommand implements CommandExecutor, TabCompleter {
 
     private void showProfile(CommandSender sender, PlayerProfile profile) {
         plugin.messages().sendPrefixed(sender, "<#FF4D6D><bold>Profile: " + profile.username() + "</bold></#FF4D6D>");
-        plugin.messages().sendPrefixed(sender, "<#00BFFF>Overall tier: "
+        plugin.messages().sendPrefixed(sender, "<#00BFFF>Overall: "
                 + plugin.messages().tier(profile.highestCurrentTier())
-                + " | Highest tier: " + plugin.messages().tier(profile.gamemodes().values().stream()
+                + " | Best: " + plugin.messages().tier(profile.gamemodes().values().stream()
                 .map(PlayerStats::highestTier).max(Enum::compareTo).orElse(Tier.UNRANKED))
-                + " | Total points: " + profile.totalPoints() + " | Rank: #" + profile.rank());
+                + " | " + profile.totalPoints() + " pts | #" + profile.rank());
+        StringJoiner modeLine = new StringJoiner(" | ");
         for (Gamemode mode : Gamemode.values()) {
             PlayerStats stats = profile.gamemodes().get(mode);
-            plugin.messages().sendPrefixed(sender, "<#B56BFF>" + mode.displayName()
-                    + "</#B56BFF>: " + plugin.messages().tier(stats.tier()) + " (<#00BFFF>" + stats.points()
-                    + " points</#00BFFF>; best " + plugin.messages().tier(stats.highestTier()) + ")");
+            modeLine.add("<#B56BFF>" + mode.displayName() + "</#B56BFF> " + plugin.messages().tier(stats.tier()));
+            if (mode.ordinal() == 3) {
+                plugin.messages().sendPrefixed(sender, "<#00BFFF>Modes: " + modeLine);
+                modeLine = new StringJoiner(" | ");
+            }
         }
-        plugin.messages().sendPrefixed(sender, "<#FF4D6D>Recent tier changes:</#FF4D6D>");
-        if (profile.tierHistory().isEmpty()) {
-            plugin.messages().sendPrefixed(sender, "<#B56BFF>None");
-        } else {
-            DateTimeFormatter timestamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-                    .withZone(ZoneId.systemDefault());
-            profile.tierHistory().forEach(entry -> plugin.messages().sendPrefixed(sender, "<#B56BFF>"
-                    + entry.gamemode() + ": " + plugin.messages().tier(entry.previousTier()) + " → "
-                    + plugin.messages().tier(entry.newTier())
-                    + " (" + entry.points() + " points) at " + timestamp.format(entry.time()) + "</#B56BFF>"));
+        if (modeLine.length() > 0) {
+            plugin.messages().sendPrefixed(sender, "<#00BFFF>Modes: " + modeLine);
         }
-        plugin.messages().sendPrefixed(sender, "<#FF4D6D>Recent tests:</#FF4D6D>");
-        if (profile.history().isEmpty()) {
-            plugin.messages().sendPrefixed(sender, "<#B56BFF>None");
-            return;
-        }
-        DateTimeFormatter timestamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-                .withZone(ZoneId.systemDefault());
-        profile.history().forEach(entry -> plugin.messages().sendPrefixed(sender, "<#B56BFF>"
-                + entry.gamemode() + " - " + entry.outcome().name().toLowerCase(Locale.ROOT)
-                + " (" + signed(entry.pointsDelta()) + ") by " + entry.tester()
-                + " at " + timestamp.format(entry.time()) + "</#B56BFF>"));
+        String tierChanges = profile.tierHistory().stream().limit(3)
+                .map(entry -> entry.gamemode() + " " + plugin.messages().tier(entry.previousTier())
+                        + "→" + plugin.messages().tier(entry.newTier()))
+                .reduce((first, second) -> first + " · " + second).orElse("None");
+        int extraTierChanges = Math.max(0, profile.tierHistory().size() - 3);
+        plugin.messages().sendPrefixed(sender, "<#FF4D6D>Tier changes: <#B56BFF>" + tierChanges
+                + (extraTierChanges > 0 ? " · +" + extraTierChanges : ""));
+        String recentTests = profile.history().stream().limit(3)
+                .map(entry -> entry.gamemode() + " " + entry.outcome().name().toLowerCase(Locale.ROOT)
+                        + " " + signed(entry.pointsDelta()))
+                .reduce((first, second) -> first + " · " + second).orElse("None");
+        int extraTests = Math.max(0, profile.history().size() - 3);
+        plugin.messages().sendPrefixed(sender, "<#FF4D6D>Tests: <#B56BFF>" + recentTests
+                + (extraTests > 0 ? " · +" + extraTests : ""));
     }
 
     private String signed(int value) {

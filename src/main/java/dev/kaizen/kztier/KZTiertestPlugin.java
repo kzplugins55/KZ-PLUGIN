@@ -180,12 +180,12 @@ public final class KZTiertestPlugin extends JavaPlugin {
                             if (player != null) {
                                 messages.send(player, "test-completed", messageParameters);
                             }
-                            if (tester != null) {
+                            if (tester != null && !session.testerId().equals(session.playerId())) {
                                 messages.send(tester, "test-completed", messageParameters);
                             }
                         }
                         if (completion.tierChanged()) {
-                            showTierChange(player, session.gamemode(), completion, false);
+                            showTierChange(player, session.gamemode().displayName(), completion, false);
                             if (discordBot != null) {
                                 discordBot.sendTierChange(session.playerName(), session.playerId().toString(),
                                         session.gamemode(), completion);
@@ -273,15 +273,22 @@ public final class KZTiertestPlugin extends JavaPlugin {
                 if (placeholders != null) {
                     placeholders.invalidate(playerId);
                 }
+                TestCompletion animation = null;
                 for (int index = 0; index < changes.size(); index++) {
                     TestCompletion change = changes.get(index);
                     Gamemode changedMode = gamemode == null ? Gamemode.values()[index] : gamemode;
                     if (change.tierChanged()) {
-                        showTierChange(Bukkit.getPlayer(playerId), changedMode, change, true);
+                        if (animation == null || change.previousTier().ordinal() > animation.previousTier().ordinal()) {
+                            animation = change;
+                        }
                         if (discordBot != null) {
                             discordBot.sendTierChange(playerName, playerId.toString(), changedMode, change);
                         }
                     }
+                }
+                if (animation != null) {
+                    showTierChange(Bukkit.getPlayer(playerId),
+                            gamemode == null ? "All modes" : gamemode.displayName(), animation, true);
                 }
                 messages.sendPrefixed(sender, "<#00FFB5>Tier profile saved for <#B56BFF>"
                         + playerName + "</#B56BFF>. Points were not changed.");
@@ -335,8 +342,8 @@ public final class KZTiertestPlugin extends JavaPlugin {
         }
     }
 
-    private void showTierChange(Player player, Gamemode gamemode, TestCompletion completion, boolean manual) {
-        if (player == null) {
+    private void showTierChange(Player player, String gamemode, TestCompletion completion, boolean manual) {
+        if (player == null || !player.isOnline()) {
             return;
         }
         boolean promotion = completion.newTier().ordinal() > completion.previousTier().ordinal();
@@ -354,7 +361,6 @@ public final class KZTiertestPlugin extends JavaPlugin {
             getLogger().warning("Invalid animation color " + colorName + "; using the default color.");
             color = promotion ? Color.LIME : Color.RED;
         }
-        Location location = player.getLocation().add(0, 1, 0);
         Particle particle;
         try {
             String particleName = getConfig().getString(section + ".particle", "DUST");
@@ -383,39 +389,44 @@ public final class KZTiertestPlugin extends JavaPlugin {
         if (sound == null) {
             getLogger().warning("Invalid animation sound in " + section + ": " + soundName);
         } else {
-            player.playSound(location, sound, volume, pitch);
+            player.playSound(player.getLocation(), sound, volume, pitch);
         }
-        String accent = manual ? "#B56BFF" : promotion ? "#00FFB5" : "#FF334F";
-        String heading = manual ? "TIER UPDATED" : promotion ? "PROMOTED!" : "DEMOTED";
         String titleGradient = manual ? "<gradient:#B56BFF:#FF4D6D>" : promotion
                 ? "<gradient:#00FFB5:#00BFFF>" : "<gradient:#FF334F:#FFB300>";
         String previousTier = messages.tier(completion.previousTier());
         String newTier = messages.tier(completion.newTier());
-        Title.Times times = Title.Times.times(Duration.ofMillis(350), Duration.ofMillis(900),
-                Duration.ofMillis(450));
+        String heading = manual ? "TIER UPDATED" : promotion ? "✦ TIER PROMOTED ✦" : "✦ TIER DEMOTED ✦";
+        Title.Times transitionTimes = Title.Times.times(Duration.ofMillis(450), Duration.ofMillis(1_350),
+                Duration.ofMillis(600));
         player.showTitle(Title.title(messages.component(titleGradient + "<bold>" + heading + "</bold></gradient>"),
-                messages.component(previousTier + " <#FFFFFF>→</#FFFFFF> " + newTier), times));
-        messages.sendPrefixed(player, "<#B56BFF>" + gamemode.displayName() + "</#B56BFF> | <#00BFFF>Points: "
-                + completion.points() + "</#00BFFF> | <" + accent + ">"
-                + (manual ? "No points changed" : signed(completion.pointsDelta()) + " points")
-                + "</" + accent + ">");
+                messages.component(previousTier + " <#FFFFFF>→</#FFFFFF> " + newTier), transitionTimes));
+        Title.Times resultTimes = Title.Times.times(Duration.ofMillis(400), Duration.ofMillis(1_000),
+                Duration.ofMillis(600));
+        new BukkitRunnable() {
+            @Override
+            public void run() {
+                if (!player.isOnline()) {
+                    return;
+                }
+                String resultHeading = manual ? "TIER SET"
+                        : promotion ? "CONGRATULATIONS!" : "TIER DEMOTED";
+                String detail = newTier + " <#FFFFFF>|</#FFFFFF> <#B56BFF>" + gamemode
+                        + "</#B56BFF> <#FFFFFF>|</#FFFFFF> <#00BFFF>"
+                        + (manual ? "Points unchanged" : signed(completion.pointsDelta()) + " points")
+                        + "</#00BFFF>";
+                player.showTitle(Title.title(
+                        messages.component(titleGradient + "<bold>" + resultHeading + "</bold></gradient>"),
+                        messages.component(detail), resultTimes));
+            }
+        }.runTaskLater(this, 48L);
         new BukkitRunnable() {
             private int step;
 
             @Override
             public void run() {
-                if (!player.isOnline() || step >= 10) {
+                if (!player.isOnline() || step >= 16) {
                     cancel();
                     return;
-                }
-                if (step == 2) {
-                    String updatedHeading = manual ? "TIER SET" : "NEW TIER";
-                    player.showTitle(Title.title(messages.component(titleGradient + "<bold>" + updatedHeading
-                                    + "</bold></gradient>"),
-                            messages.component(newTier + " <#FFFFFF>|</#FFFFFF> <#B56BFF>"
-                                    + gamemode.displayName() + "</#B56BFF> <#FFFFFF>|</#FFFFFF> <#00BFFF>"
-                                    + (manual ? "Points unchanged" : signed(completion.pointsDelta()) + " points")
-                                    + "</#00BFFF>"), times));
                 }
                 Location current = player.getLocation().add(0, 1, 0);
                 if (animationParticle == Particle.DUST) {
@@ -426,7 +437,7 @@ public final class KZTiertestPlugin extends JavaPlugin {
                 }
                 step++;
             }
-        }.runTaskTimer(this, 0L, 5L);
+        }.runTaskTimer(this, 0L, 4L);
     }
 
     private String signed(int value) {

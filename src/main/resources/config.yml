@@ -92,7 +92,7 @@ messages:
   request-approved: '<#00FFB5>Your test was approved by <#B56BFF><tester></#B56BFF>. Begin your match.</#00FFB5>'
   no-request: '<#FF334F>No queued test request was found for that player.</#FF334F>'
   already-testing: '<#FF334F>You or that player already has an active test.</#FF334F>'
-  test-completed: '<#00FFB5>Test recorded: <#B56BFF><player></#B56BFF> <result> in <#B56BFF><gamemode></#B56BFF> (<points> points; total <#00BFFF><total></#00BFFF>).</#00FFB5>'
+  test-completed: '<#00FFB5><#B56BFF><player></#B56BFF> <result> · <gamemode> · <points> pts · total <#00BFFF><total></#00BFFF>'
   test-stopped: '<#FFB300>The test was stopped. No points were awarded.</#FFB300>'
   not-tester: '<#FF334F>You are not the assigned tester for that request.</#FF334F>'
   invalid-gamemode: '<#FF334F>Unknown or disabled gamemode. Available: <#B56BFF><modes></#B56BFF></#FF334F>'
