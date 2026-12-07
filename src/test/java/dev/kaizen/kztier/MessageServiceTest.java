@@ -1,10 +1,12 @@
 package dev.kaizen.kztier;
 
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MessageServiceTest {
     @Test
@@ -15,6 +17,19 @@ class MessageServiceTest {
 
         assertEquals("ᴋᴢᴛɪᴇʀᴛᴇѕᴛ Notice",
                 PlainTextComponentSerializer.plainText().serialize(messages.component(messages.prefix() + "Notice")));
+    }
+
+    @Test
+    void keepsOfficialPrefixBoldFromNormalMessageText() {
+        YamlConfiguration config = new YamlConfiguration();
+        config.set("prefix", MessageService.OFFICIAL_PREFIX);
+        MessageService messages = new MessageService(config);
+        String legacy = LegacyComponentSerializer.legacySection()
+                .serialize(messages.component(messages.prefix() + "Notice"));
+        int prefixEnd = legacy.lastIndexOf('ᴛ');
+
+        assertTrue(legacy.substring(0, prefixEnd).contains("§l"));
+        assertTrue(legacy.substring(prefixEnd + 1).startsWith("§c"));
     }
 
     @Test

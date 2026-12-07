@@ -3,7 +3,7 @@ package dev.kaizen.kztier;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.Sound;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -16,6 +16,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.SkullMeta;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -27,6 +28,10 @@ public final class KzGui implements Listener {
     }
 
     public void open(Player player) {
+        if (!plugin.config().getBoolean("gui.enabled", true)) {
+            plugin.messages().sendPrefixed(player, "<#FF334F>The GUI is disabled.");
+            return;
+        }
         if (!plugin.isDatabaseReady()) {
             plugin.messages().send(player, "database-loading");
             return;
@@ -54,41 +59,40 @@ public final class KzGui implements Listener {
                 || event.getClickedInventory() != event.getView().getTopInventory()) {
             return;
         }
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, 1.2f);
-        int slot = event.getRawSlot();
-        if (holder.mode == null) {
-            if (slot == 4) {
-                player.performCommand("kzt profile");
-            } else if (slot >= 19 && slot <= 26) {
-                Gamemode mode = Gamemode.values()[slot - 19];
+        ClickAction click = holder.actions.get(event.getRawSlot());
+        if (click == null) {
+            return;
+        }
+        plugin.playConfiguredSound(player, "gui.click-sound");
+        switch (click.action()) {
+            case PROFILE -> player.performCommand("kzt profile");
+            case LEADERBOARD -> player.performCommand("kzt leaderboard");
+            case GAMEMODES -> openGamemodes(player, holder.profile);
+            case TESTING -> plugin.messages().sendPrefixed(player, "<#00BFFF>Testing: <#B56BFF>"
+                    + (plugin.testManager().isOpen()
+                    ? "OPEN (" + plugin.testManager().formatRemaining() + ")"
+                    : "CLOSED") + "</#B56BFF>");
+            case CLOSE -> player.closeInventory();
+            case MODE_SELECT -> {
+                Gamemode mode = click.gamemode();
                 if (enabled(mode)) {
-                    openMode(player, mode);
+                    openMode(player, mode, holder.profile);
                 } else {
-                    plugin.messages().send(player, "invalid-gamemode",
-                            Map.of("modes", plugin.enabledGamemodes()));
+                    sendDisabledMode(player);
                 }
-            } else if (slot == 45) {
-                player.performCommand("kzt leaderboard");
-            } else if (slot == 49) {
-                plugin.messages().sendPrefixed(player, "<#00BFFF>Testing: <#B56BFF>"
-                        + (plugin.testManager().isOpen()
-                        ? "OPEN (" + plugin.testManager().formatRemaining() + ")"
-                        : "CLOSED") + "</#B56BFF>");
-            } else if (slot == 53) {
+            }
+            case MODE_REQUEST -> {
+                if (enabled(click.gamemode())) {
+                    plugin.testManager().request(player, click.gamemode());
+                } else {
+                    sendDisabledMode(player);
+                }
                 player.closeInventory();
             }
-        } else if (slot == 11) {
-            if (enabled(holder.mode)) {
-                plugin.testManager().request(player, holder.mode);
-            } else {
-                plugin.messages().send(player, "invalid-gamemode",
-                        Map.of("modes", plugin.enabledGamemodes()));
-            }
-            player.closeInventory();
-        } else if (slot == 15) {
-            player.performCommand("kzt leaderboard " + holder.mode.displayName());
-        } else if (slot == 22) {
-            open(player);
+            case MODE_LEADERBOARD -> player.performCommand(
+                    "kzt leaderboard " + click.gamemode().displayName());
+            case BACK_TO_MAIN -> openHome(player, holder.profile);
+            case BACK_TO_GAMEMODES -> openGamemodes(player, holder.profile);
         }
     }
 
@@ -100,109 +104,165 @@ public final class KzGui implements Listener {
     }
 
     private void openHome(Player player, PlayerProfile profile) {
-        MenuHolder holder = new MenuHolder(null);
-        Inventory inventory = Bukkit.createInventory(holder, 54,
-                plugin.messages().component(plugin.messages().prefix() + "<bold>Profile</bold>"));
-        holder.inventory = inventory;
-        if (profile != null) {
-            int wins = profile.gamemodes().values().stream().mapToInt(PlayerStats::wins).sum();
-            int losses = profile.gamemodes().values().stream().mapToInt(PlayerStats::losses).sum();
-            int tests = profile.gamemodes().values().stream().mapToInt(PlayerStats::tests).sum();
-            inventory.setItem(4, playerHead(player, "<#FF4D6D><bold>" + profile.username() + "</bold>",
-                    List.of("<#00BFFF>Current tier: " + plugin.messages().tier(profile.highestCurrentTier()),
-                            "<#00BFFF>Highest tier: " + plugin.messages().tier(profile.gamemodes().values().stream()
-                                    .map(PlayerStats::highestTier).max(Enum::compareTo).orElse(Tier.UNRANKED)),
-                            "<#00BFFF>Total points: <#B56BFF>" + profile.totalPoints(),
-                            "<#00BFFF>Overall rank: <#B56BFF>#" + profile.rank(),
-                            "<#00BFFF>Wins / losses / tests: <#B56BFF>" + wins + " / " + losses + " / " + tests)));
-        } else {
-            inventory.setItem(4, playerHead(player, "<#FF4D6D><bold>Player Profile</bold>",
-                    List.of("<#FFB300>Your saved profile will appear after your first test.")));
-        }
+        MenuHolder holder = new MenuHolder(profile);
+        Inventory inventory = createInventory(holder, "gui.main", Map.of());
+        Map<String, String> values = playerValues(player, profile);
+        addButton(inventory, holder, "gui.main.profile", values, Action.PROFILE, null, player);
+        addButton(inventory, holder, "gui.main.leaderboard", values, Action.LEADERBOARD, null, player);
+        addButton(inventory, holder, "gui.main.gamemodes", values, Action.GAMEMODES, null, player);
+        addButton(inventory, holder, "gui.main.testing", values, Action.TESTING, null, player);
+        addButton(inventory, holder, "gui.main.close", values, Action.CLOSE, null, player);
+        player.openInventory(inventory);
+    }
+
+    private void openGamemodes(Player player, PlayerProfile profile) {
+        MenuHolder holder = new MenuHolder(profile);
+        Inventory inventory = createInventory(holder, "gui.gamemodes", Map.of());
         for (Gamemode mode : Gamemode.values()) {
-            PlayerStats stats = profile == null ? new PlayerStats(0, Tier.UNRANKED, Tier.UNRANKED, 0, 0, 0)
-                    : profile.gamemodes().get(mode);
-            boolean enabled = enabled(mode);
-            inventory.setItem(19 + mode.ordinal(), item(enabled ? material(mode) : Material.GRAY_DYE,
-                    "<#B56BFF><bold>" + mode.displayName() + "</bold>",
-                    List.of("<#00BFFF>Tier: " + plugin.messages().tier(stats.tier()),
-                            "<#00BFFF>Points: <#FF4D6D>" + stats.points(),
-                            "<#00BFFF>Tests: <#FF4D6D>" + stats.tests(),
-                            enabled ? "<#FFB300>Click for mode details" : "<#FF334F>Mode disabled")));
+            Map<String, String> values = modeValues(player, profile, mode);
+            String path = "gui.gamemodes.items." + mode.displayName();
+            if (!plugin.config().getBoolean(path + ".enabled", true)) {
+                continue;
+            }
+            ItemStack item = configuredItem(path, values, player);
+            if (!enabled(mode)) {
+                item.setType(Material.GRAY_DYE);
+            }
+            inventory.setItem(plugin.config().getInt(path + ".slot"), item);
+            holder.actions.put(plugin.config().getInt(path + ".slot"),
+                    new ClickAction(Action.MODE_SELECT, mode));
         }
-        inventory.setItem(45, item(Material.GOLD_INGOT, "<#FFB300><bold>Leaderboard</bold>",
-                List.of("<#00BFFF>View the overall top 10.")));
-        inventory.setItem(49, item(Material.CLOCK, "<#00BFFF><bold>Testing Status</bold>",
-                List.of("<#00BFFF>Click to see current testing status.")));
-        inventory.setItem(53, item(Material.BARRIER, "<#FF334F><bold>Close</bold>",
-                List.of("<#FFB300>Close this menu.")));
+        addButton(inventory, holder, "gui.gamemodes.back", playerValues(player, profile),
+                Action.BACK_TO_MAIN, null, player);
         player.openInventory(inventory);
     }
 
-    private void openMode(Player player, Gamemode mode) {
-        MenuHolder holder = new MenuHolder(mode);
-        Inventory inventory = Bukkit.createInventory(holder, 27,
-                plugin.messages().component(plugin.messages().prefix()
-                        + "<bold>" + mode.displayName() + "</bold>"));
+    private void openMode(Player player, Gamemode mode, PlayerProfile profile) {
+        Map<String, String> values = modeValues(player, profile, mode);
+        MenuHolder holder = new MenuHolder(profile);
+        Inventory inventory = createInventory(holder, "gui.mode", values);
+        String iconPath = "gui.mode.icon";
+        ItemStack icon = configuredItem(iconPath, values, player);
+        inventory.setItem(plugin.config().getInt(iconPath + ".slot"), icon);
+        addButton(inventory, holder, "gui.mode.request", values, Action.MODE_REQUEST, mode, player);
+        addButton(inventory, holder, "gui.mode.leaderboard", values, Action.MODE_LEADERBOARD, mode, player);
+        addButton(inventory, holder, "gui.mode.back", values, Action.BACK_TO_GAMEMODES, null, player);
+        player.openInventory(inventory);
+    }
+
+    private Inventory createInventory(MenuHolder holder, String path, Map<String, String> values) {
+        int size = plugin.config().getInt(path + ".size");
+        String title = replace(plugin.config().getString(path + ".title", ""), values);
+        Inventory inventory = Bukkit.createInventory(holder, size, plugin.messages().component(title));
         holder.inventory = inventory;
-        inventory.setItem(13, item(material(mode), "<#B56BFF><bold>" + mode.displayName() + "</bold>",
-                List.of("<#00BFFF>Tier and points are tracked independently.",
-                        "<#FFB300>Choose an action below.")));
-        inventory.setItem(11, item(Material.IRON_SWORD, "<#00FFB5><bold>Request Test</bold>",
-                List.of("<#00BFFF>Join the tester queue for " + mode.displayName() + ".")));
-        inventory.setItem(15, item(Material.GOLD_INGOT, "<#FFB300><bold>Leaderboard</bold>",
-                List.of("<#00BFFF>View the top 10 for this mode.")));
-        inventory.setItem(22, item(Material.ARROW, "<#00BFFF><bold>Back</bold>",
-                List.of("<#FFB300>Return to your profile.")));
-        player.openInventory(inventory);
+        return inventory;
     }
 
-    private ItemStack item(Material material, String name, List<String> lore) {
-        ItemStack stack = new ItemStack(material);
-        ItemMeta meta = stack.getItemMeta();
+    private void addButton(Inventory inventory, MenuHolder holder, String path, Map<String, String> values,
+                           Action action, Gamemode mode, Player player) {
+        ConfigurationSection section = plugin.config().getConfigurationSection(path);
+        if (section == null || !section.getBoolean("enabled", true)) {
+            return;
+        }
+        int slot = section.getInt("slot");
+        inventory.setItem(slot, configuredItem(path, values, player));
+        holder.actions.put(slot, new ClickAction(action, mode));
+    }
+
+    private ItemStack configuredItem(String path, Map<String, String> values, Player player) {
+        String materialName = plugin.config().getString(path + ".material", "STONE");
+        Material material = Material.matchMaterial(materialName);
+        if (material == null) {
+            throw new IllegalStateException("Invalid GUI material at " + path + ".material: " + materialName);
+        }
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        String name = replace(plugin.config().getString(path + ".name", ""), values);
         meta.displayName(plugin.messages().component(name));
-        List<Component> lines = new ArrayList<>(lore.size());
-        for (String line : lore) {
-            lines.add(plugin.messages().component(line));
+        List<String> lore = plugin.config().getStringList(path + ".lore");
+        if (!lore.isEmpty()) {
+            List<Component> lines = new ArrayList<>(lore.size());
+            for (String line : lore) {
+                lines.add(plugin.messages().component(replace(line, values)));
+            }
+            meta.lore(lines);
         }
-        meta.lore(lines);
-        stack.setItemMeta(meta);
-        return stack;
-    }
-
-    private ItemStack playerHead(Player player, String name, List<String> lore) {
-        ItemStack head = item(Material.PLAYER_HEAD, name, lore);
-        ItemMeta meta = head.getItemMeta();
-        if (meta instanceof SkullMeta skullMeta) {
+        if (meta instanceof SkullMeta skullMeta && material == Material.PLAYER_HEAD) {
             skullMeta.setOwningPlayer(player);
-            head.setItemMeta(skullMeta);
         }
-        return head;
+        item.setItemMeta(meta);
+        return item;
     }
 
-    private Material material(Gamemode mode) {
-        return switch (mode) {
-            case SWORD -> Material.IRON_SWORD;
-            case AXE -> Material.IRON_AXE;
-            case CRYSTAL -> Material.END_CRYSTAL;
-            case UHC -> Material.GOLDEN_APPLE;
-            case SMP -> Material.GRASS_BLOCK;
-            case POT -> Material.SPLASH_POTION;
-            case NETHOP -> Material.NETHERITE_INGOT;
-            case MACE -> Material.MACE;
-        };
+    private Map<String, String> playerValues(Player player, PlayerProfile profile) {
+        int wins = profile == null ? 0
+                : profile.gamemodes().values().stream().mapToInt(PlayerStats::wins).sum();
+        int losses = profile == null ? 0
+                : profile.gamemodes().values().stream().mapToInt(PlayerStats::losses).sum();
+        int tests = profile == null ? 0
+                : profile.gamemodes().values().stream().mapToInt(PlayerStats::tests).sum();
+        return Map.of(
+                "player", profile == null ? player.getName() : profile.username(),
+                "points", Integer.toString(profile == null ? 0 : profile.totalPoints()),
+                "tier", plugin.messages().tier(profile == null
+                        ? Tier.UNRANKED : profile.highestCurrentTier()),
+                "rank", Integer.toString(profile == null ? 0 : profile.rank()),
+                "wins", Integer.toString(wins),
+                "losses", Integer.toString(losses),
+                "tests", Integer.toString(tests)
+        );
+    }
+
+    private Map<String, String> modeValues(Player player, PlayerProfile profile, Gamemode mode) {
+        PlayerStats stats = profile == null ? new PlayerStats(0, Tier.UNRANKED, Tier.UNRANKED, 0, 0, 0)
+                : profile.gamemodes().get(mode);
+        Map<String, String> values = new HashMap<>(playerValues(player, profile));
+        values.put("gamemode", mode.displayName());
+        values.put("points", Integer.toString(stats.points()));
+        values.put("tier", plugin.messages().tier(stats.tier()));
+        return values;
+    }
+
+    private String replace(String text, Map<String, String> values) {
+        String result = text;
+        for (Map.Entry<String, String> entry : values.entrySet()) {
+            result = result.replace("%" + entry.getKey() + "%", entry.getValue());
+        }
+        return result;
     }
 
     private boolean enabled(Gamemode mode) {
         return plugin.config().getBoolean("gamemodes." + mode.displayName() + ".enabled", true);
     }
 
+    private void sendDisabledMode(Player player) {
+        plugin.messages().send(player, "invalid-gamemode",
+                Map.of("modes", plugin.enabledGamemodes()));
+    }
+
+    private enum Action {
+        PROFILE,
+        LEADERBOARD,
+        GAMEMODES,
+        TESTING,
+        CLOSE,
+        MODE_SELECT,
+        MODE_REQUEST,
+        MODE_LEADERBOARD,
+        BACK_TO_MAIN,
+        BACK_TO_GAMEMODES
+    }
+
+    private record ClickAction(Action action, Gamemode gamemode) {
+    }
+
     private static final class MenuHolder implements InventoryHolder {
-        private final Gamemode mode;
+        private final PlayerProfile profile;
+        private final Map<Integer, ClickAction> actions = new HashMap<>();
         private Inventory inventory;
 
-        private MenuHolder(Gamemode mode) {
-            this.mode = mode;
+        private MenuHolder(PlayerProfile profile) {
+            this.profile = profile;
         }
 
         @Override

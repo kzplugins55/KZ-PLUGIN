@@ -8,6 +8,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Registry;
 import org.bukkit.Sound;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -18,6 +19,7 @@ import net.kyori.adventure.title.Title;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Arrays;
@@ -213,6 +215,7 @@ public final class KZTiertestPlugin extends JavaPlugin {
     public boolean reloadSettings() {
         reloadConfig();
         try {
+            migrateConfigDefaults();
             enforceOfficialPrefix();
             TierService refreshedTiers = new TierService(getConfig().getConfigurationSection("tiers"));
             validatePointConfiguration();
@@ -232,6 +235,7 @@ public final class KZTiertestPlugin extends JavaPlugin {
         try (InputStream input = getResource("config.yml");
              InputStreamReader reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
             FileConfiguration defaults = YamlConfiguration.loadConfiguration(reader);
+            migrateLegacyConfig();
             enforceOfficialPrefix();
             if ("#29ffc6".equalsIgnoreCase(getConfig().getString("animations.promotion.color", ""))) {
                 getConfig().set("animations.promotion.color", defaults.getString("animations.promotion.color"));
@@ -244,6 +248,39 @@ public final class KZTiertestPlugin extends JavaPlugin {
             saveConfig();
         } catch (IOException exception) {
             getLogger().severe("Could not load built-in configuration defaults: " + exception.getMessage());
+        }
+    }
+
+    private void migrateLegacyConfig() {
+        if (!getConfig().contains("prefix") && getConfig().contains("dprefix")) {
+            getConfig().set("prefix", getConfig().getString("dprefix"));
+            getConfig().set("dprefix", null);
+        }
+        ConfigurationSection oldManual = getConfig().getConfigurationSection("animations.manual");
+        if (oldManual != null) {
+            if (!getConfig().contains("animations.manual-set")) {
+                for (String key : oldManual.getKeys(false)) {
+                    getConfig().set("animations.manual-set." + key, oldManual.get(key));
+                }
+            }
+            getConfig().set("animations.manual", null);
+        }
+        for (String section : java.util.List.of("promotion", "demotion", "manual-set")) {
+            String path = "animations." + section;
+            Object legacySound = getConfig().get(path + ".sound");
+            if (legacySound instanceof String soundName) {
+                getConfig().set(path + ".sound", null);
+                getConfig().set(path + ".sound.enabled", true);
+                getConfig().set(path + ".sound.type", soundName);
+            }
+            for (String property : java.util.List.of("volume", "pitch")) {
+                String oldPath = path + "." + property;
+                String newPath = path + ".sound." + property;
+                if (getConfig().contains(oldPath) && !getConfig().contains(newPath)) {
+                    getConfig().set(newPath, getConfig().get(oldPath));
+                }
+                getConfig().set(oldPath, null);
+            }
         }
     }
 
@@ -331,35 +368,183 @@ public final class KZTiertestPlugin extends JavaPlugin {
         for (Tier tier : Tier.values()) {
             configuredMessages.tierColor(tier);
         }
-        for (String section : java.util.List.of("promotion", "demotion", "manual")) {
+        for (String section : java.util.List.of("promotion", "demotion", "manual-set")) {
             String path = "animations." + section;
-            double volume = getConfig().getDouble(path + ".volume", 1.0);
-            double pitch = getConfig().getDouble(path + ".pitch", 1.0);
+            if (getConfig().getInt(path + ".duration", 60) < 1
+                    || getConfig().getInt(path + ".duration", 60) > 1_200) {
+                throw new IllegalArgumentException(path + ".duration must be between 1 and 1200 ticks");
+            }
+            if (getConfig().getInt(path + ".frame-speed", 3) < 1
+                    || getConfig().getInt(path + ".frame-speed", 3) > 20) {
+                throw new IllegalArgumentException(path + ".frame-speed must be between 1 and 20 ticks");
+            }
+            String animationType = getConfig().getString(path + ".type", "SPIN");
+            if (!"SPIN".equalsIgnoreCase(animationType)) {
+                getLogger().warning("Unsupported animation type in " + path + ": " + animationType
+                        + "; using SPIN.");
+            }
+            double volume = getConfig().getDouble(path + ".sound.volume", 1.0);
+            double pitch = getConfig().getDouble(path + ".sound.pitch", 1.0);
             if (!Double.isFinite(volume) || volume < 0 || volume > 2
                     || !Double.isFinite(pitch) || pitch < 0 || pitch > 2) {
-                throw new IllegalArgumentException(path + " volume and pitch must be between 0 and 2");
+                throw new IllegalArgumentException(path + ".sound volume and pitch must be between 0 and 2");
             }
+            validateSoundIdentifier(path + ".sound");
+        }
+        double clickVolume = getConfig().getDouble("gui.click-sound.volume", 0.6);
+        double clickPitch = getConfig().getDouble("gui.click-sound.pitch", 1.2);
+        if (!Double.isFinite(clickVolume) || clickVolume < 0 || clickVolume > 2
+                || !Double.isFinite(clickPitch) || clickPitch < 0 || clickPitch > 2) {
+            throw new IllegalArgumentException("gui.click-sound volume and pitch must be between 0 and 2");
+        }
+        validateSoundIdentifier("gui.click-sound");
+        validateGuiConfiguration();
+    }
+
+    private void validateGuiConfiguration() {
+        int mainSize = validateGuiSize("gui.main");
+        validateGuiButtons("gui.main", mainSize,
+                java.util.List.of("profile", "leaderboard", "gamemodes", "testing", "close"));
+
+        int gamemodesSize = validateGuiSize("gui.gamemodes");
+        java.util.Set<Integer> gamemodeSlots = new java.util.HashSet<>();
+        for (Gamemode mode : Gamemode.values()) {
+            validateGuiItem("gui.gamemodes.items." + mode.displayName(), gamemodesSize,
+                    gamemodeSlots, true);
+        }
+        validateGuiItem("gui.gamemodes.back", gamemodesSize, gamemodeSlots, true);
+
+        int modeSize = validateGuiSize("gui.mode");
+        java.util.Set<Integer> modeSlots = new java.util.HashSet<>();
+        validateGuiItem("gui.mode.icon", modeSize, modeSlots, false);
+        validateGuiItem("gui.mode.request", modeSize, modeSlots, true);
+        validateGuiItem("gui.mode.leaderboard", modeSize, modeSlots, true);
+        validateGuiItem("gui.mode.back", modeSize, modeSlots, true);
+    }
+
+    private int validateGuiSize(String path) {
+        int size = getConfig().getInt(path + ".size", -1);
+        if (size < 9 || size > 54 || size % 9 != 0) {
+            throw new IllegalArgumentException(path + ".size must be a multiple of 9 between 9 and 54");
+        }
+        return size;
+    }
+
+    private void validateGuiButtons(String menuPath, int size, java.util.List<String> buttonNames) {
+        java.util.Set<Integer> slots = new java.util.HashSet<>();
+        for (String buttonName : buttonNames) {
+            validateGuiItem(menuPath + "." + buttonName, size, slots, true);
+        }
+    }
+
+    private void validateGuiItem(String path, int size, java.util.Set<Integer> occupiedSlots, boolean clickable) {
+        ConfigurationSection section = getConfig().getConfigurationSection(path);
+        if (section == null) {
+            throw new IllegalArgumentException("Missing GUI item configuration: " + path);
+        }
+        String materialName = section.getString("material", "");
+        if (org.bukkit.Material.matchMaterial(materialName) == null) {
+            throw new IllegalArgumentException("Invalid GUI material at " + path + ".material: " + materialName);
+        }
+        int slot = section.getInt("slot", -1);
+        if (slot < 0 || slot >= size) {
+            throw new IllegalArgumentException(path + ".slot must be between 0 and " + (size - 1));
+        }
+        if ((clickable && section.getBoolean("enabled", true) || !clickable)
+                && !occupiedSlots.add(slot)) {
+            throw new IllegalArgumentException("GUI items share slot " + slot + " in " + path);
+        }
+        if (section.getString("name") == null) {
+            throw new IllegalArgumentException("Missing GUI item name: " + path + ".name");
+        }
+    }
+
+    private void validateSoundIdentifier(String path) {
+        if (!getConfig().getBoolean(path + ".enabled", true)) {
+            return;
+        }
+        String identifier = getConfig().getString(path + ".type", "");
+        if (resolveSound(identifier) == null) {
+            getLogger().warning("Invalid Minecraft sound identifier at " + path + ".type: " + identifier
+                    + ". Use a Sound constant such as UI_TOAST_CHALLENGE_COMPLETE or a namespaced sound key.");
+        }
+    }
+
+    private Sound resolveSound(String identifier) {
+        if (identifier == null || identifier.isBlank()) {
+            return null;
+        }
+        try {
+            Field field = Sound.class.getField(identifier.toUpperCase(Locale.ROOT));
+            Object value = field.get(null);
+            if (value instanceof Sound sound) {
+                return sound;
+            }
+        } catch (ReflectiveOperationException | SecurityException ignored) {
+            // Fall through to the namespaced key lookup.
+        }
+        try {
+            NamespacedKey key = NamespacedKey.fromString(identifier.toLowerCase(Locale.ROOT));
+            return key == null ? null : Registry.SOUNDS.get(key);
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
+    }
+
+    public void playConfiguredSound(Player player, String path) {
+        if (!Bukkit.isPrimaryThread()) {
+            runOnMain(() -> playConfiguredSound(player, path));
+            return;
+        }
+        if (player == null || !player.isOnline() || !getConfig().getBoolean(path + ".enabled", true)) {
+            return;
+        }
+        String identifier = getConfig().getString(path + ".type", "");
+        Sound sound = resolveSound(identifier);
+        if (sound == null) {
+            getLogger().warning("Cannot play invalid Minecraft sound at " + path + ".type: " + identifier);
+            return;
+        }
+        float volume = (float) getConfig().getDouble(path + ".volume", 1.0);
+        float pitch = (float) getConfig().getDouble(path + ".pitch", 1.0);
+        try {
+            player.playSound(player.getLocation(), sound, volume, pitch);
+        } catch (RuntimeException exception) {
+            getLogger().warning("Could not play sound " + identifier + " for " + player.getName()
+                    + " at " + path + ": " + exception.getMessage());
         }
     }
 
     private void showTierChange(Player player, String gamemode, TestCompletion completion, boolean manual) {
+        if (!Bukkit.isPrimaryThread()) {
+            runOnMain(() -> showTierChange(player, gamemode, completion, manual));
+            return;
+        }
         if (player == null || !player.isOnline()) {
             return;
         }
         boolean promotion = completion.newTier().ordinal() > completion.previousTier().ordinal();
-        String section = manual ? "animations.manual" : promotion ? "animations.promotion" : "animations.demotion";
+        String section = manual ? "animations.manual-set"
+                : promotion ? "animations.promotion" : "animations.demotion";
+        if (!getConfig().getBoolean(section + ".enabled", true)) {
+            return;
+        }
         String colorName = getConfig().getString(section + ".color",
                 manual ? "#B56BFF" : promotion ? "#00FFB5" : "#FF334F");
         Color color;
         try {
-            String hex = colorName.startsWith("#") ? colorName.substring(1) : colorName;
+            String hex = colorName != null && colorName.startsWith("#")
+                    ? colorName.substring(1) : colorName;
+            if (hex == null) {
+                throw new IllegalArgumentException("Expected a six-digit RGB color");
+            }
             if (!hex.matches("[0-9a-fA-F]{6}")) {
                 throw new IllegalArgumentException("Expected a six-digit RGB color");
             }
             color = Color.fromRGB(Integer.parseInt(hex, 16));
         } catch (IllegalArgumentException exception) {
             getLogger().warning("Invalid animation color " + colorName + "; using the default color.");
-            color = promotion ? Color.LIME : Color.RED;
+            color = manual ? Color.PURPLE : promotion ? Color.LIME : Color.RED;
         }
         Particle particle;
         try {
@@ -375,69 +560,77 @@ public final class KZTiertestPlugin extends JavaPlugin {
         }
         Particle animationParticle = particle;
         Color animationColor = color;
-        String soundName = getConfig().getString(section + ".sound", manual
-                ? "minecraft:block.amethyst_block.chime"
-                : promotion ? "minecraft:entity.player.levelup" : "minecraft:entity.villager.no");
-        if (soundName == null) {
-            soundName = "minecraft:entity.player.levelup";
-        }
-        NamespacedKey soundKey = NamespacedKey.fromString(soundName);
-        Sound sound = soundKey == null ? null : Registry.SOUNDS.get(soundKey);
-        float volume = (float) getConfig().getDouble(section + ".volume", 1.0);
-        float pitch = (float) getConfig().getDouble(section + ".pitch",
-                manual ? 1.0 : promotion ? 1.2 : 0.8);
-        if (sound == null) {
-            getLogger().warning("Invalid animation sound in " + section + ": " + soundName);
-        } else {
-            player.playSound(player.getLocation(), sound, volume, pitch);
-        }
+        playConfiguredSound(player, section + ".sound");
         String titleGradient = manual ? "<gradient:#B56BFF:#FF4D6D>" : promotion
                 ? "<gradient:#00FFB5:#00BFFF>" : "<gradient:#FF334F:#FFB300>";
         String previousTier = messages.tier(completion.previousTier());
         String newTier = messages.tier(completion.newTier());
-        String heading = manual ? "TIER UPDATED" : promotion ? "✦ TIER PROMOTED ✦" : "✦ TIER DEMOTED ✦";
-        Title.Times transitionTimes = Title.Times.times(Duration.ofMillis(450), Duration.ofMillis(1_350),
-                Duration.ofMillis(600));
-        player.showTitle(Title.title(messages.component(titleGradient + "<bold>" + heading + "</bold></gradient>"),
-                messages.component(previousTier + " <#FFFFFF>→</#FFFFFF> " + newTier), transitionTimes));
-        Title.Times resultTimes = Title.Times.times(Duration.ofMillis(400), Duration.ofMillis(1_000),
-                Duration.ofMillis(600));
+        String heading = manual ? "✦ TIER UPDATED ✦"
+                : promotion ? "✦ TIER PROMOTION ✦" : "✦ TIER DEMOTION ✦";
+        int durationTicks = getConfig().getInt(section + ".duration", 60);
+        int frameSpeed = getConfig().getInt(section + ".frame-speed", 3);
+        boolean showParticles = getConfig().getBoolean(section + ".particles", true);
+        java.util.List<Tier> tierNames = Arrays.stream(Tier.values())
+                .filter(tier -> tier != Tier.UNRANKED)
+                .toList();
+
+        new BukkitRunnable() {
+            private int frame;
+
+            @Override
+            public void run() {
+                if (!player.isOnline() || frame * frameSpeed >= durationTicks) {
+                    cancel();
+                    return;
+                }
+                Tier spinningTier = tierNames.get(frame++ % tierNames.size());
+                Title.Times frameTimes = Title.Times.times(Duration.ofMillis(70),
+                        Duration.ofMillis(Math.max(100, frameSpeed * 50L)), Duration.ofMillis(70));
+                player.showTitle(Title.title(
+                        messages.component(titleGradient + "<bold>" + heading + "</bold></gradient>"),
+                        messages.component(spinningTier == completion.newTier()
+                                ? "<#FFFFFF>Tier: </#FFFFFF>" + messages.tier(spinningTier)
+                                : "<#FFFFFF>Rolling: </#FFFFFF>" + messages.tier(spinningTier)),
+                        frameTimes));
+                if (showParticles) {
+                    spawnAnimationParticles(player, animationParticle, animationColor, 18);
+                }
+            }
+        }.runTaskTimer(this, 0L, frameSpeed);
+
         new BukkitRunnable() {
             @Override
             public void run() {
                 if (!player.isOnline()) {
                     return;
                 }
-                String resultHeading = manual ? "TIER SET"
-                        : promotion ? "CONGRATULATIONS!" : "TIER DEMOTED";
-                String detail = newTier + " <#FFFFFF>|</#FFFFFF> <#B56BFF>" + gamemode
+                String resultHeading = manual ? "TIER SET: " + newTier
+                        : promotion ? "NEW TIER: " + newTier : "DEMOTED TO: " + newTier;
+                String detail = previousTier + " <#FFFFFF>→</#FFFFFF> " + newTier
+                        + " <#FFFFFF>|</#FFFFFF> <#B56BFF>" + gamemode
                         + "</#B56BFF> <#FFFFFF>|</#FFFFFF> <#00BFFF>"
                         + (manual ? "Points unchanged" : signed(completion.pointsDelta()) + " points")
                         + "</#00BFFF>";
+                Title.Times resultTimes = Title.Times.times(Duration.ofMillis(300),
+                        Duration.ofMillis(2_000), Duration.ofMillis(500));
                 player.showTitle(Title.title(
                         messages.component(titleGradient + "<bold>" + resultHeading + "</bold></gradient>"),
                         messages.component(detail), resultTimes));
+                if (showParticles) {
+                    spawnAnimationParticles(player, animationParticle, animationColor, 80);
+                }
             }
-        }.runTaskLater(this, 48L);
-        new BukkitRunnable() {
-            private int step;
+        }.runTaskLater(this, durationTicks);
+    }
 
-            @Override
-            public void run() {
-                if (!player.isOnline() || step >= 16) {
-                    cancel();
-                    return;
-                }
-                Location current = player.getLocation().add(0, 1, 0);
-                if (animationParticle == Particle.DUST) {
-                    player.getWorld().spawnParticle(animationParticle, current, 18, 0.45, 0.55, 0.45,
-                            new Particle.DustOptions(animationColor, 1.4f));
-                } else {
-                    player.getWorld().spawnParticle(animationParticle, current, 18, 0.45, 0.55, 0.45);
-                }
-                step++;
-            }
-        }.runTaskTimer(this, 0L, 4L);
+    private void spawnAnimationParticles(Player player, Particle particle, Color color, int count) {
+        Location current = player.getLocation().add(0, 1, 0);
+        if (particle == Particle.DUST) {
+            player.getWorld().spawnParticle(particle, current, count, 0.45, 0.55, 0.45,
+                    new Particle.DustOptions(color, count > 18 ? 2.0f : 1.4f));
+        } else {
+            player.getWorld().spawnParticle(particle, current, count, 0.45, 0.55, 0.45);
+        }
     }
 
     private String signed(int value) {

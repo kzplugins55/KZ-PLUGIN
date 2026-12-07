@@ -11,6 +11,7 @@ import java.util.regex.Pattern;
 
 public final class MessageService {
     public static final String OFFICIAL_PREFIX = "&#F1214E&lᴋᴢᴛɪᴇʀᴛᴇѕᴛ ";
+    private static final String PREFIX_MARKER = "\u0000KZT_PREFIX\u0000";
     private static final Pattern HEX_COLOR = Pattern.compile("&#([A-Fa-f0-9]{6})");
     private static final Pattern LEGACY_FORMAT = Pattern.compile("&([0-9a-fk-or])", Pattern.CASE_INSENSITIVE);
     private static final Map<Tier, String> DEFAULT_TIER_COLORS = Map.of(
@@ -85,7 +86,8 @@ public final class MessageService {
     }
 
     private String miniMessageFormat(String text) {
-        Matcher hexMatcher = HEX_COLOR.matcher(text);
+        String prefixSafeText = text.replace(OFFICIAL_PREFIX, PREFIX_MARKER);
+        Matcher hexMatcher = HEX_COLOR.matcher(prefixSafeText);
         String formatted = hexMatcher.replaceAll("<#$1>");
         Matcher legacyMatcher = LEGACY_FORMAT.matcher(formatted);
         StringBuffer result = new StringBuffer();
@@ -118,6 +120,7 @@ public final class MessageService {
             legacyMatcher.appendReplacement(result, Matcher.quoteReplacement(tag));
         }
         legacyMatcher.appendTail(result);
-        return result.toString();
+        return result.toString().replace(PREFIX_MARKER,
+                "<#F1214E><bold>ᴋᴢᴛɪᴇʀᴛᴇѕᴛ</bold> ");
     }
 }

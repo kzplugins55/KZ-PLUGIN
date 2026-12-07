@@ -63,24 +63,202 @@ placeholders:
   default-gamemode: Sword
 
 animations:
+  # Duration and frame-speed are in server ticks; 20 ticks equal one second.
   promotion:
+    enabled: true
+    type: SPIN
+    duration: 60
+    frame-speed: 3
+    particles: true
     particle: DUST
-    sound: minecraft:entity.player.levelup
     color: '#00FFB5'
-    volume: 1.0
-    pitch: 1.2
+    sound:
+      enabled: true
+      type: UI_TOAST_CHALLENGE_COMPLETE
+      volume: 1.0
+      pitch: 1.2
   demotion:
+    enabled: true
+    type: SPIN
+    duration: 60
+    frame-speed: 3
+    particles: true
     particle: DUST
-    sound: minecraft:entity.villager.no
     color: '#FF334F'
-    volume: 1.0
-    pitch: 0.8
-  manual:
+    sound:
+      enabled: true
+      type: ENTITY_VILLAGER_NO
+      volume: 1.0
+      pitch: 1.0
+  manual-set:
+    enabled: true
+    type: SPIN
+    duration: 60
+    frame-speed: 3
+    particles: true
     particle: DUST
-    sound: minecraft:block.amethyst_block.chime
     color: '#B56BFF'
-    volume: 1.0
-    pitch: 1.0
+    sound:
+      enabled: true
+      type: BLOCK_AMETHYST_BLOCK_CHIME
+      volume: 1.0
+      pitch: 1.0
+
+gui:
+  enabled: true
+  click-sound:
+    enabled: true
+    type: UI_BUTTON_CLICK
+    volume: 0.6
+    pitch: 1.2
+  main:
+    title: "&#F1214Eᴋᴢᴛɪᴇʀᴛᴇѕᴛ"
+    size: 54
+    profile:
+      enabled: true
+      slot: 13
+      material: PLAYER_HEAD
+      name: "&#B56BFF%player% Profile"
+      lore:
+        - "&7View your tier information"
+        - "&7Points: %points%"
+        - "&7Tier: %tier%"
+        - "&7Rank: #%rank%"
+        - "&7Wins / losses / tests: %wins% / %losses% / %tests%"
+    leaderboard:
+      enabled: true
+      slot: 20
+      material: GOLD_INGOT
+      name: "&#FFD700Leaderboard"
+      lore:
+        - "&7View the overall top 10."
+    gamemodes:
+      enabled: true
+      slot: 22
+      material: DIAMOND_SWORD
+      name: "&#00C9FFGamemodes"
+      lore:
+        - "&7View tiers and actions by gamemode."
+    testing:
+      enabled: true
+      slot: 24
+      material: NETHER_STAR
+      name: "&#00FFB5Testing Status"
+      lore:
+        - "&7View the current testing status."
+    close:
+      enabled: true
+      slot: 49
+      material: BARRIER
+      name: "&#FF334FClose"
+      lore:
+        - "&7Close this menu."
+  gamemodes:
+    title: "&#F1214ESelect a Gamemode"
+    size: 27
+    items:
+      Sword:
+        slot: 10
+        material: IRON_SWORD
+        name: "&#B56BFFSword"
+        lore:
+          - "&7Tier: %tier%"
+          - "&7Points: %points%"
+          - "&eClick for details."
+      Axe:
+        slot: 11
+        material: IRON_AXE
+        name: "&#B56BFFAxe"
+        lore:
+          - "&7Tier: %tier%"
+          - "&7Points: %points%"
+          - "&eClick for details."
+      Crystal:
+        slot: 12
+        material: END_CRYSTAL
+        name: "&#B56BFFCrystal"
+        lore:
+          - "&7Tier: %tier%"
+          - "&7Points: %points%"
+          - "&eClick for details."
+      UHC:
+        slot: 13
+        material: GOLDEN_APPLE
+        name: "&#B56BFFUHC"
+        lore:
+          - "&7Tier: %tier%"
+          - "&7Points: %points%"
+          - "&eClick for details."
+      SMP:
+        slot: 14
+        material: GRASS_BLOCK
+        name: "&#B56BFFSMP"
+        lore:
+          - "&7Tier: %tier%"
+          - "&7Points: %points%"
+          - "&eClick for details."
+      Pot:
+        slot: 15
+        material: SPLASH_POTION
+        name: "&#B56BFFPot"
+        lore:
+          - "&7Tier: %tier%"
+          - "&7Points: %points%"
+          - "&eClick for details."
+      NethOP:
+        slot: 16
+        material: NETHERITE_INGOT
+        name: "&#B56BFFNethOP"
+        lore:
+          - "&7Tier: %tier%"
+          - "&7Points: %points%"
+          - "&eClick for details."
+      Mace:
+        slot: 17
+        material: MACE
+        name: "&#B56BFFMace"
+        lore:
+          - "&7Tier: %tier%"
+          - "&7Points: %points%"
+          - "&eClick for details."
+    back:
+      enabled: true
+      slot: 22
+      material: ARROW
+      name: "&#00BFFFBack"
+      lore:
+        - "&7Return to the main menu."
+  mode:
+    title: "&#F1214E%gamemode%"
+    size: 27
+    icon:
+      slot: 13
+      material: DIAMOND_SWORD
+      name: "&#B56BFF%gamemode%"
+      lore:
+        - "&7Tier: %tier%"
+        - "&7Points: %points%"
+    request:
+      enabled: true
+      slot: 11
+      material: IRON_SWORD
+      name: "&#00FFB5Request Test"
+      lore:
+        - "&7Join the tester queue for %gamemode%."
+    leaderboard:
+      enabled: true
+      slot: 15
+      material: GOLD_INGOT
+      name: "&#FFD700Leaderboard"
+      lore:
+        - "&7View the top 10 for this mode."
+    back:
+      enabled: true
+      slot: 22
+      material: ARROW
+      name: "&#00BFFFBack"
+      lore:
+        - "&7Return to gamemodes."
 
 messages:
   testing-started: '<#00FFB5>Tier testing is open for <#B56BFF><time></#B56BFF>.</#00FFB5>'
