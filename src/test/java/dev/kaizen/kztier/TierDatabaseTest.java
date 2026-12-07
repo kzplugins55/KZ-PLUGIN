@@ -69,6 +69,9 @@ class TierDatabaseTest {
         assertEquals(-10, profile.gamemodes().get(Gamemode.SWORD).points());
         assertEquals(25, profile.gamemodes().get(Gamemode.AXE).points());
         assertEquals(Tier.LT5, profile.gamemodes().get(Gamemode.SWORD).highestTier());
+        assertEquals(1, profile.gamemodes().get(Gamemode.SWORD).wins());
+        assertEquals(11, profile.gamemodes().get(Gamemode.SWORD).losses());
+        assertEquals(13, profile.gamemodes().get(Gamemode.SWORD).tests());
         assertEquals(2, profile.tierHistory().size());
         assertEquals(Tier.UNRANKED, profile.tierHistory().getFirst().newTier());
 
@@ -98,6 +101,32 @@ class TierDatabaseTest {
         assertEquals(-10, loss.pointsDelta());
         assertEquals(-5, loss.points());
         assertEquals(Tier.UNRANKED, loss.newTier());
+    }
+
+    @Test
+    void manualTierOverridePreservesPointsAndResetsAfterTheNextTest() {
+        database.recordTest(UUID.randomUUID(), playerId, "TestPlayer", testerId, "Tester",
+                Gamemode.SWORD, TestOutcome.WIN, 100).join();
+
+        TestCompletion manual = database.setTier(playerId, "TestPlayer", Tier.HT3, Gamemode.SWORD)
+                .join().getFirst();
+        assertEquals(100, manual.points());
+        assertEquals(Tier.LT5, manual.previousTier());
+        assertEquals(Tier.HT3, manual.newTier());
+        assertEquals(100, database.profile(playerId).join().gamemodes().get(Gamemode.SWORD).points());
+        assertEquals(Tier.HT3, database.profile(playerId).join().gamemodes().get(Gamemode.SWORD).tier());
+
+        TestCompletion stopped = database.recordTest(UUID.randomUUID(), playerId, "TestPlayer", testerId, "Tester",
+                Gamemode.SWORD, TestOutcome.STOPPED, 25).join();
+        assertEquals(0, stopped.pointsDelta());
+        assertFalse(stopped.tierChanged());
+        assertEquals(Tier.HT3, database.profile(playerId).join().gamemodes().get(Gamemode.SWORD).tier());
+
+        TestCompletion nextTest = database.recordTest(UUID.randomUUID(), playerId, "TestPlayer", testerId, "Tester",
+                Gamemode.SWORD, TestOutcome.WIN, 25).join();
+        assertEquals(Tier.HT3, nextTest.previousTier());
+        assertEquals(Tier.LT5, nextTest.newTier());
+        assertEquals(125, nextTest.points());
     }
 
     @Test

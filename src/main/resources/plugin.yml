@@ -1,13 +1,14 @@
 name: KZTiertest
-version: 1.1.1
+version: 1.1.2
 main: dev.kaizen.kztier.KZTiertestPlugin
 api-version: '1.21'
 authors: [KAIZEN]
 description: Tier testing, player profiles, and leaderboards.
+softdepend: [PlaceholderAPI]
 commands:
   kzt:
-    description: Request a tier test, view profiles, or manage tests.
-    usage: /kzt <request|queue|approve|result|profile|leaderboard|status|start|stop>
+    description: Manage KZTiertest profiles, tiers, and test sessions.
+    usage: /kzt <help|profile|leaderboard|test|set|start|stop|gui|points|request|queue|approve|result|status|reload>
     aliases: [kztiertest, kztierstest]
 permissions:
   kztier.tester:

@@ -25,7 +25,7 @@ import java.util.logging.Logger;
 public final class TierDatabase implements AutoCloseable {
     private final File dataFolder;
     private final Logger logger;
-    private final TierService tiers;
+    private volatile TierService tiers;
     private final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "KZTiertest-SQLite");
         thread.setDaemon(true);
@@ -47,6 +47,7 @@ public final class TierDatabase implements AutoCloseable {
             if (parent != null && !parent.exists() && !parent.mkdirs()) {
                 throw new SQLException("Could not create plugin data directory");
             }
+
             this.connection = DriverManager.getConnection("jdbc:sqlite:" + databaseFile.getAbsolutePath());
             try (Statement statement = connection.createStatement()) {
                 statement.execute("PRAGMA foreign_keys = ON");
@@ -64,10 +65,12 @@ public final class TierDatabase implements AutoCloseable {
                             gamemode TEXT NOT NULL,
                             points INTEGER NOT NULL DEFAULT 0,
                             highest_tier TEXT NOT NULL DEFAULT 'UNRANKED',
+                            manual_tier TEXT,
                             PRIMARY KEY(player_uuid, gamemode)
                         )
                         """);
                 migrateStatsAllowNegativePoints(statement);
+                ensureManualTierColumn(statement);
                 statement.execute("""
                         CREATE TABLE IF NOT EXISTS tests (
                             id TEXT PRIMARY KEY,
@@ -98,6 +101,10 @@ public final class TierDatabase implements AutoCloseable {
         });
     }
 
+    public void updateTiers(TierService tiers) {
+        this.tiers = tiers;
+    }
+
     public CompletableFuture<TestCompletion> recordTest(
             UUID testId,
             UUID playerId,
@@ -118,7 +125,7 @@ public final class TierDatabase implements AutoCloseable {
 
                 upsertPlayer(playerId, username);
                 int oldPoints = getPoints(playerId, gamemode);
-                Tier previousTier = Tier.fromPoints(oldPoints, tiers);
+                Tier previousTier = getCurrentTier(playerId, gamemode, oldPoints);
                 Tier previousHighest = getHighestTier(playerId, gamemode);
                 int delta = switch (outcome) {
                     case WIN -> winPoints;
@@ -126,7 +133,8 @@ public final class TierDatabase implements AutoCloseable {
                     case STOPPED -> 0;
                 };
                 int newPoints = Math.addExact(oldPoints, delta);
-                Tier newTier = Tier.fromPoints(newPoints, tiers);
+                Tier newTier = outcome == TestOutcome.STOPPED
+                        ? previousTier : Tier.fromPoints(newPoints, tiers);
                 Tier highestTier = tiers.higher(previousHighest, newTier);
 
                 try (PreparedStatement statement = connection.prepareStatement("""
@@ -134,12 +142,14 @@ public final class TierDatabase implements AutoCloseable {
                         VALUES(?, ?, ?, ?)
                         ON CONFLICT(player_uuid, gamemode) DO UPDATE SET
                             points = excluded.points,
-                            highest_tier = excluded.highest_tier
+                            highest_tier = excluded.highest_tier,
+                            manual_tier = CASE WHEN ? = 1 THEN NULL ELSE stats.manual_tier END
                         """)) {
                     statement.setString(1, playerId.toString());
                     statement.setString(2, gamemode.name());
                     statement.setInt(3, newPoints);
                     statement.setString(4, highestTier.name());
+                    statement.setInt(5, outcome == TestOutcome.STOPPED ? 0 : 1);
                     statement.executeUpdate();
                 }
 
@@ -188,7 +198,7 @@ public final class TierDatabase implements AutoCloseable {
         return submit(connection -> {
             List<LeaderboardEntry> entries = new ArrayList<>();
             try (PreparedStatement statement = connection.prepareStatement("""
-                    SELECT p.uuid, p.username, s.points, s.highest_tier
+                    SELECT p.uuid, p.username, s.points, s.highest_tier, s.manual_tier
                     FROM stats s JOIN players p ON p.uuid = s.player_uuid
                     WHERE s.gamemode = ?
                     ORDER BY s.points DESC, p.username COLLATE NOCASE ASC
@@ -198,8 +208,10 @@ public final class TierDatabase implements AutoCloseable {
                 try (ResultSet result = statement.executeQuery()) {
                     while (result.next()) {
                         int points = result.getInt("points");
+                        String manualTier = result.getString("manual_tier");
                         entries.add(new LeaderboardEntry(UUID.fromString(result.getString("uuid")),
-                                result.getString("username"), Tier.fromPoints(points, tiers), points));
+                                result.getString("username"), manualTier == null
+                                ? Tier.fromPoints(points, tiers) : Tier.valueOf(manualTier), points));
                     }
                 }
             }
@@ -212,7 +224,7 @@ public final class TierDatabase implements AutoCloseable {
             Map<UUID, OverallRow> rows = new java.util.HashMap<>();
             try (Statement statement = connection.createStatement();
                  ResultSet result = statement.executeQuery("""
-                         SELECT p.uuid, p.username, s.points
+                         SELECT p.uuid, p.username, s.points, s.manual_tier
                          FROM stats s JOIN players p ON p.uuid = s.player_uuid
                          """)) {
                 while (result.next()) {
@@ -220,8 +232,10 @@ public final class TierDatabase implements AutoCloseable {
                     OverallRow row = rows.computeIfAbsent(playerId,
                             ignored -> new OverallRow(resultValue(result, "username")));
                     row.points += result.getInt("points");
-                    row.highestTier = tiers.higher(row.highestTier,
-                            Tier.fromPoints(result.getInt("points"), tiers));
+                    String manualTier = result.getString("manual_tier");
+                    Tier currentTier = manualTier == null
+                            ? Tier.fromPoints(result.getInt("points"), tiers) : Tier.valueOf(manualTier);
+                    row.highestTier = tiers.higher(row.highestTier, currentTier);
                 }
             }
             return rows.entrySet().stream()
@@ -253,6 +267,60 @@ public final class TierDatabase implements AutoCloseable {
         });
     }
 
+    public CompletableFuture<List<TestCompletion>> setTier(UUID playerId, String username, Tier newTier,
+                                                            Gamemode onlyGamemode) {
+        return submit(connection -> {
+            connection.setAutoCommit(false);
+            try {
+                upsertPlayer(playerId, username);
+                List<TestCompletion> changes = new ArrayList<>();
+                for (Gamemode gamemode : onlyGamemode == null
+                        ? List.of(Gamemode.values()) : List.of(onlyGamemode)) {
+                    int points = getPoints(playerId, gamemode);
+                    Tier previousTier = getCurrentTier(playerId, gamemode, points);
+                    Tier highestTier = tiers.higher(getHighestTier(playerId, gamemode), newTier);
+                    try (PreparedStatement statement = connection.prepareStatement("""
+                            INSERT INTO stats(player_uuid, gamemode, points, highest_tier, manual_tier)
+                            VALUES(?, ?, ?, ?, ?)
+                            ON CONFLICT(player_uuid, gamemode) DO UPDATE SET
+                                highest_tier = excluded.highest_tier,
+                                manual_tier = excluded.manual_tier
+                            """)) {
+                        statement.setString(1, playerId.toString());
+                        statement.setString(2, gamemode.name());
+                        statement.setInt(3, points);
+                        statement.setString(4, highestTier.name());
+                        statement.setString(5, newTier.name());
+                        statement.executeUpdate();
+                    }
+                    boolean changed = previousTier != newTier;
+                    if (changed) {
+                        try (PreparedStatement statement = connection.prepareStatement("""
+                                INSERT INTO tier_history(player_uuid, gamemode, previous_tier, new_tier, points, changed_at)
+                                VALUES(?, ?, ?, ?, ?, ?)
+                                """)) {
+                            statement.setString(1, playerId.toString());
+                            statement.setString(2, gamemode.name());
+                            statement.setString(3, previousTier.name());
+                            statement.setString(4, newTier.name());
+                            statement.setInt(5, points);
+                            statement.setLong(6, Instant.now().toEpochMilli());
+                            statement.executeUpdate();
+                        }
+                    }
+                    changes.add(new TestCompletion(points, 0, previousTier, newTier, highestTier, changed, false));
+                }
+                connection.commit();
+                return List.copyOf(changes);
+            } catch (Exception exception) {
+                connection.rollback();
+                throw exception;
+            } finally {
+                connection.setAutoCommit(true);
+            }
+        });
+    }
+
     private PlayerProfile readProfile(UUID playerId) throws SQLException {
         String username;
         try (PreparedStatement statement = connection.prepareStatement("SELECT username FROM players WHERE uuid = ?")) {
@@ -266,25 +334,46 @@ public final class TierDatabase implements AutoCloseable {
         }
 
         Map<Gamemode, PlayerStats> stats = new EnumMap<>(Gamemode.class);
+        Map<Gamemode, int[]> counts = new EnumMap<>(Gamemode.class);
+        try (PreparedStatement statement = connection.prepareStatement("""
+                SELECT gamemode, COUNT(*) AS tests,
+                       SUM(CASE WHEN outcome = 'WIN' THEN 1 ELSE 0 END) AS wins,
+                       SUM(CASE WHEN outcome = 'LOSS' THEN 1 ELSE 0 END) AS losses
+                FROM tests WHERE player_uuid = ? GROUP BY gamemode
+                """)) {
+            statement.setString(1, playerId.toString());
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) {
+                    counts.put(Gamemode.valueOf(result.getString("gamemode")), new int[] {
+                            result.getInt("wins"), result.getInt("losses"), result.getInt("tests")
+                    });
+                }
+            }
+        }
         int total = 0;
         Tier highestCurrent = Tier.UNRANKED;
         try (PreparedStatement statement = connection.prepareStatement(
-                "SELECT gamemode, points, highest_tier FROM stats WHERE player_uuid = ?")) {
+                "SELECT gamemode, points, highest_tier, manual_tier FROM stats WHERE player_uuid = ?")) {
             statement.setString(1, playerId.toString());
             try (ResultSet result = statement.executeQuery()) {
                 while (result.next()) {
                     Gamemode mode = Gamemode.valueOf(result.getString("gamemode"));
                     int points = result.getInt("points");
-                    Tier current = Tier.fromPoints(points, tiers);
+                    String manualTier = result.getString("manual_tier");
+                    Tier current = manualTier == null ? Tier.fromPoints(points, tiers) : Tier.valueOf(manualTier);
                     Tier highest = Tier.valueOf(result.getString("highest_tier"));
-                    stats.put(mode, new PlayerStats(points, current, highest));
+                    int[] modeCounts = counts.getOrDefault(mode, new int[3]);
+                    stats.put(mode, new PlayerStats(points, current, highest,
+                            modeCounts[0], modeCounts[1], modeCounts[2]));
                     total = Math.addExact(total, points);
                     highestCurrent = tiers.higher(highestCurrent, current);
                 }
             }
         }
         for (Gamemode mode : Gamemode.values()) {
-            stats.putIfAbsent(mode, new PlayerStats(0, Tier.UNRANKED, Tier.UNRANKED));
+            int[] modeCounts = counts.getOrDefault(mode, new int[3]);
+            stats.putIfAbsent(mode, new PlayerStats(0, Tier.UNRANKED, Tier.UNRANKED,
+                    modeCounts[0], modeCounts[1], modeCounts[2]));
         }
 
         int rank;
@@ -417,6 +506,38 @@ public final class TierDatabase implements AutoCloseable {
             try (ResultSet result = statement.executeQuery()) {
                 return result.next() ? Tier.valueOf(result.getString(1)) : Tier.UNRANKED;
             }
+        }
+    }
+
+    private Tier getCurrentTier(UUID playerId, Gamemode gamemode, int points) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT manual_tier FROM stats WHERE player_uuid = ? AND gamemode = ?")) {
+            statement.setString(1, playerId.toString());
+            statement.setString(2, gamemode.name());
+            try (ResultSet result = statement.executeQuery()) {
+                if (result.next()) {
+                    String manualTier = result.getString(1);
+                    if (manualTier != null) {
+                        return Tier.valueOf(manualTier);
+                    }
+                }
+            }
+        }
+        return Tier.fromPoints(points, tiers);
+    }
+
+    private void ensureManualTierColumn(Statement statement) throws SQLException {
+        boolean found = false;
+        try (ResultSet result = statement.executeQuery("PRAGMA table_info(stats)")) {
+            while (result.next()) {
+                if ("manual_tier".equalsIgnoreCase(result.getString("name"))) {
+                    found = true;
+                    break;
+                }
+            }
+        }
+        if (!found) {
+            statement.execute("ALTER TABLE stats ADD COLUMN manual_tier TEXT");
         }
     }
 

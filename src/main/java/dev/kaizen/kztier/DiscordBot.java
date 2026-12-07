@@ -187,22 +187,22 @@ public final class DiscordBot extends ListenerAdapter implements AutoCloseable {
                                 "Could not reply to Discord leaderboard command: " + sendError.getMessage()));
                 return;
             }
-            event.getHook().sendMessageEmbeds(leaderboardEmbed(mode, entries)).queue(
+            event.getHook().sendMessageEmbeds(leaderboardEmbeds(mode, entries)).queue(
                     ignored -> { },
                     sendError -> plugin.getLogger().severe(
                             "Could not reply to Discord leaderboard command: " + sendError.getMessage()));
         });
     }
 
-    private MessageEmbed leaderboardEmbed(Gamemode mode, List<LeaderboardEntry> entries) {
-        EmbedBuilder embed = new EmbedBuilder()
-                .setTitle("🏆 KZTIERTEST LEADERBOARD")
-                .setDescription("Gamemode: **" + mode.displayName() + "**")
-                .setColor(new Color(32, 227, 178));
+    private List<MessageEmbed> leaderboardEmbeds(Gamemode mode, List<LeaderboardEntry> entries) {
         if (entries.isEmpty()) {
-            embed.setDescription("Gamemode: **" + mode.displayName() + "**\nNo saved player results yet.");
-            return embed.build();
+            return List.of(new EmbedBuilder()
+                    .setTitle("🏆 KZTIERTEST LEADERBOARD")
+                    .setDescription("Gamemode: **" + mode.displayName() + "**\nNo saved player results yet.")
+                    .setColor(new Color(32, 227, 178))
+                    .build());
         }
+        List<MessageEmbed> embeds = new java.util.ArrayList<>(entries.size());
         for (int index = 0; index < entries.size(); index++) {
             LeaderboardEntry entry = entries.get(index);
             String place = switch (index) {
@@ -211,10 +211,15 @@ public final class DiscordBot extends ListenerAdapter implements AutoCloseable {
                 case 2 -> "🥉";
                 default -> "#" + (index + 1);
             };
-            embed.addField(place + " #" + (index + 1) + " " + entry.username(),
-                    "Tier: **" + entry.tier().name() + "**\nPoints: **" + entry.points() + "**", false);
+            embeds.add(new EmbedBuilder()
+                    .setTitle(place + " #" + (index + 1) + " " + entry.username())
+                    .setDescription("Gamemode: **" + mode.displayName() + "**\n"
+                            + "Tier: **" + entry.tier().name() + "**\n"
+                            + "Points: **" + entry.points() + "**")
+                    .setThumbnail("https://mc-heads.net/avatar/" + entry.playerId() + "/128")
+                    .setColor(new Color(32, 227, 178))
+                    .build());
         }
-        embed.setThumbnail("https://mc-heads.net/avatar/" + entries.getFirst().playerId() + "/128");
-        return embed.build();
+        return List.copyOf(embeds);
     }
 }

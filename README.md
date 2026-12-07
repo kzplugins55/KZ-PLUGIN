@@ -143,7 +143,7 @@ mvn clean package
 
 The shaded plugin is created at `target/KZTiertest.jar`.
 
-## KZTiertest 1.1.1
+## KZTiertest 1.1.2
 
 KZTiertest is a Paper 1.21.11 plugin built for Java 21. It tracks independent points, current tiers, and peak tiers for Sword, Axe, Crystal, UHC, SMP, Pot, NethOP, and Mace. Results, player profiles, tier transitions, and top-10 leaderboards are stored in SQLite.
 
@@ -161,6 +161,7 @@ In-game tester assignment is controlled by the `testing.tester-permission` setti
 
 ### In-game commands
 
+- `/kzt help` — show the formatted command guide.
 - `/kzt request <gamemode>` — add a request while testing is open. An available tester is assigned automatically and must approve it.
 - `/kzt approve <player>` — assigned tester approves a queued request.
 - `/kzt result <player> <win|loss|stopped>` — assigned tester records the result. A loss subtracts exactly 10 points (the balance can become negative); stopping gives no points.
@@ -169,5 +170,15 @@ In-game tester assignment is controlled by the `testing.tester-permission` setti
 - `/kzt leaderboard [gamemode]` — show a top 10 leaderboard; omit gamemode for the overall board.
 - `/kzt status` — show testing state and remaining time.
 - `/kzt start <duration>` and `/kzt stop` — in-game controls for `kztier.admin` (default: operators).
+- `/kzt start [duration]` — duration is optional and defaults to `testing.default-duration` (`2h`).
+- `/kzt test <player> [gamemode]` — queue an online player's test as an administrator.
+- `/kzt set <player> <tier> [gamemode]` — manually set a saved tier without changing points. Omitting gamemode applies the tier across all modes; subsequent test results return the tier to the points-derived value.
+- `/kzt points <player>` — show points by gamemode (admin).
+- `/kzt gui` — open the interactive profile and gamemode menu.
+- `/kzt reload` — reload and validate `config.yml` (admin).
 
 `/kzt` is also available as `/kztiertest` and `/kztierstest`. Duration accepts combinations such as `2h`, `30m`, or `1d2h`. Stopping or expiring a session cancels active tests as stopped and awards no points.
+
+### PlaceholderAPI
+
+PlaceholderAPI is optional. When installed, KZTiertest registers `%kztier_tier%`, `%kztier_points%`, `%kztier_gamemode%`, `%kztier_highest_tier%`, `%kztier_rank%`, `%kztier_wins%`, `%kztier_losses%`, and `%kztier_tests%`. Set `placeholders.default-gamemode` in `config.yml` to choose the mode for the tier/points/mode values; append a mode (for example `%kztier_points_crystal%`) for per-mode values. Win/loss/test placeholders total all modes unless a mode suffix is supplied.

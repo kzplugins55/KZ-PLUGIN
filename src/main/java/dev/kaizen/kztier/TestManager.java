@@ -117,7 +117,7 @@ public final class TestManager implements Listener {
         }
         int maxQueue = plugin.config().getInt("testing.maximum-queue-size", 100);
         if (requests.size() >= maxQueue) {
-            player.sendMessage(plugin.messages().component("<red>The test request queue is full.</red>"));
+            plugin.messages().sendPrefixed(player, "<#FF334F>The test request queue is full.");
             return false;
         }
         requests.addLast(new TestRequest(player.getUniqueId(), player.getName(), gamemode));
@@ -165,8 +165,8 @@ public final class TestManager implements Listener {
         sessionsByPlayer.put(requester.getUniqueId(), session);
         activePlayersByTester.put(tester.getUniqueId(), requester.getUniqueId());
         plugin.messages().send(requester, "request-approved", Map.of("tester", tester.getName()));
-        tester.sendMessage(plugin.messages().component("<green>Test accepted. Use /kzt result "
-                + requester.getName() + " <win|loss|stopped> when finished.</green>"));
+        plugin.messages().sendPrefixed(tester, "<#00FFB5>Test accepted. Use <#B56BFF>/kzt result "
+                + requester.getName() + " win, loss, or stopped</#B56BFF> when finished.");
         assignQueuedRequests();
         return true;
     }

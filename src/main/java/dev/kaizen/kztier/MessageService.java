@@ -32,6 +32,10 @@ public final class MessageService {
         sender.sendMessage(miniMessage.deserialize(rendered));
     }
 
+    public void sendPrefixed(CommandSender sender, String message) {
+        sender.sendMessage(miniMessage.deserialize(config.getString("prefix", "") + message));
+    }
+
     public Component component(String text) {
         return miniMessage.deserialize(text);
     }
