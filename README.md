@@ -139,3 +139,35 @@ Build command:
 
 ```bash
 mvn clean package
+```
+
+The shaded plugin is created at `target/KZTiertest.jar`.
+
+## KZTiertest 1.1.1
+
+KZTiertest is a Paper 1.21.11 plugin built for Java 21. It tracks independent points, current tiers, and peak tiers for Sword, Axe, Crystal, UHC, SMP, Pot, NethOP, and Mace. Results, player profiles, tier transitions, and top-10 leaderboards are stored in SQLite.
+
+The optimized jar bundles SQLite natives for Linux x86_64/ARM64, Linux musl x86_64, Windows x86_64, and macOS x86_64/ARM64.
+
+### Installation and Discord setup
+
+1. Build the project with `mvn clean package` and install `target/KZTiertest.jar` in the Paper server's `plugins` directory.
+2. Start the server once to create `plugins/KZTiertest/config.yml` and `plugins/KZTiertest/discord.yml`.
+3. Give trusted in-game testers the `kztier.tester` permission.
+4. To enable Discord, create a bot, invite it with the `bot` and `applications.commands` scopes, and configure its token, server ID, and one notification channel ID in `discord.yml`. The bot needs permission to view/send messages and embed links in that channel. Keep the token private.
+5. Restart the server. Discord command names are lowercase as required by Discord: use `/kztiertest start time` (or the legacy `/kztierstest start time`), `/kztiertest stop`, and `/leaderboard gamemode`. Only members with Discord's built-in Administrator permission can start or stop testing.
+
+In-game tester assignment is controlled by the `testing.tester-permission` setting in `config.yml`. Discord start and stop access uses Discord's built-in Administrator permission; leaderboard access is public. Promotion and demotion notifications use the configured notification channel.
+
+### In-game commands
+
+- `/kzt request <gamemode>` — add a request while testing is open. An available tester is assigned automatically and must approve it.
+- `/kzt approve <player>` — assigned tester approves a queued request.
+- `/kzt result <player> <win|loss|stopped>` — assigned tester records the result. A loss subtracts exactly 10 points (the balance can become negative); stopping gives no points.
+- `/kzt queue` — display queued requests.
+- `/kzt profile [player]` — show overall and per-gamemode stats, recent tier changes, and test history.
+- `/kzt leaderboard [gamemode]` — show a top 10 leaderboard; omit gamemode for the overall board.
+- `/kzt status` — show testing state and remaining time.
+- `/kzt start <duration>` and `/kzt stop` — in-game controls for `kztier.admin` (default: operators).
+
+`/kzt` is also available as `/kztiertest` and `/kztierstest`. Duration accepts combinations such as `2h`, `30m`, or `1d2h`. Stopping or expiring a session cancels active tests as stopped and awards no points.

@@ -1,0 +1,75 @@
+prefix: '<gradient:#20e3b2:#29ffc6>[KZTiertest]</gradient> '
+
+tiers:
+  LT5: 100
+  LT4: 300
+  LT3: 500
+  LT2: 700
+  LT1: 821
+  HT5: 1921
+  HT4: 2192
+  HT3: 2319
+  HT2: 2991
+  HT1: 3592
+
+points:
+  win: 25
+
+gamemodes:
+  Sword:
+    enabled: true
+    win-points: 25
+  Axe:
+    enabled: true
+    win-points: 25
+  Crystal:
+    enabled: true
+    win-points: 25
+  UHC:
+    enabled: true
+    win-points: 25
+  SMP:
+    enabled: true
+    win-points: 25
+  Pot:
+    enabled: true
+    win-points: 25
+  NethOP:
+    enabled: true
+    win-points: 25
+  Mace:
+    enabled: true
+    win-points: 25
+
+testing:
+  tester-permission: kztier.tester
+  maximum-queue-size: 100
+
+animations:
+  promotion:
+    particle: DUST
+    sound: minecraft:entity.player.levelup
+    color: '#29ffc6'
+  demotion:
+    particle: DUST
+    sound: minecraft:entity.villager.no
+    color: '#ff4b5c'
+
+messages:
+  testing-started: '<green>Tier testing is open for <time>.</green>'
+  testing-stopped: '<red>Tier testing has stopped. Active tests were safely cancelled.</red>'
+  testing-closed: '<red>Tier testing is not currently open.</red>'
+  request-created: '<green>Your <gamemode> test request has been queued.</green>'
+  request-assigned: '<yellow>Your <gamemode> test is assigned to <tester>. Await their approval.</yellow>'
+  tester-request: '<yellow><player> requested a <gamemode> test. Use /kzt approve <player>.</yellow>'
+  request-approved: '<green>Your test was approved by <tester>. Begin your match.</green>'
+  no-request: '<red>No queued test request was found for that player.</red>'
+  already-testing: '<red>You or that player already has an active test.</red>'
+  test-completed: '<green>Test recorded: <player> <result> in <gamemode> (<points> points; total <total>).</green>'
+  test-stopped: '<yellow>The test was stopped. No points were awarded.</yellow>'
+  not-tester: '<red>You are not the assigned tester for that request.</red>'
+  invalid-gamemode: '<red>Unknown or disabled gamemode. Available: <modes></red>'
+  queue-empty: '<yellow>The test request queue is empty.</yellow>'
+  no-data: '<yellow>No saved player data was found.</yellow>'
+  database-loading: '<yellow>Player data is still loading. Please try again shortly.</yellow>'
+  usage: '<yellow>Usage: /kzt request <gamemode> | queue | approve <player> | result <player> <win|loss|stopped> | profile [player] | leaderboard [gamemode] | status | start <duration> | stop</yellow>'

@@ -1,0 +1,6 @@
+bot-token: ''
+server-id: ''
+notification-channel-id: ''
+
+settings:
+  activity: 'Tier testing'

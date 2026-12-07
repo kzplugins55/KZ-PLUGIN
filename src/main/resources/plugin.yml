@@ -1,0 +1,18 @@
+name: KZTiertest
+version: 1.1.1
+main: dev.kaizen.kztier.KZTiertestPlugin
+api-version: '1.21'
+authors: [KAIZEN]
+description: Tier testing, player profiles, and leaderboards.
+commands:
+  kzt:
+    description: Request a tier test, view profiles, or manage tests.
+    usage: /kzt <request|queue|approve|result|profile|leaderboard|status|start|stop>
+    aliases: [kztiertest, kztierstest]
+permissions:
+  kztier.tester:
+    description: Allows a player to receive and judge tier test requests.
+    default: false
+  kztier.admin:
+    description: Allows in-game administrators to control testing sessions.
+    default: op
